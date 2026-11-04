@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1c2a4a">
+<title>לוח עיתים לבינה</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div class="row">
+    <button id="btnMenu" class="ib" aria-label="תפריט">⋮</button>
+    <div id="title">לוח עיתים לבינה</div>
+    <button id="btnGoto" class="chip">דלג לתאריך</button>
+    <button id="btnToday" class="chip">היום</button>
+  </div>
+  <div class="row nav">
+    <button id="btnNext" class="ib">›</button>
+    <select id="weekSel"></select>
+    <button id="btnPrev" class="ib">‹</button>
+  </div>
+</header>
+
+<main id="empty" hidden>
+  <div class="emptybox">
+    <img src="icon.png" alt="" width="96" height="96">
+    <h2>אין עדיין לוח</h2>
+    <p>ייצא את הלוח מהתוכנה במחשב<br>(ניהול ← ייצוא נתונים לפלאפון)<br>והעבר את הקובץ לפלאפון.</p>
+    <button class="primary" data-import>ייבוא נתונים ממחשב</button>
+  </div>
+</main>
+
+<main id="app" hidden>
+  <section id="vDay" class="view">
+    <div id="dayChips"></div>
+    <div id="dayHead"><div id="dayTitle"></div><div id="daySub"></div></div>
+    <div id="timesGrid"></div>
+    <div id="dayCards"></div>
+  </section>
+  <section id="vPages" class="view" hidden>
+    <div id="pagesTools">
+      <button id="zOut" class="ib">−</button><button id="zFit" class="chip">התאם</button><button id="zIn" class="ib">+</button>
+      <button id="zMode" class="chip">עמוד אחד</button>
+    </div>
+    <div id="pagesScroll"><div id="pagesBox"></div></div>
+  </section>
+  <section id="vNotes" class="view" hidden><div id="notesBox" class="card"></div></section>
+  <section id="vSearch" class="view" hidden>
+    <input id="q" type="search" placeholder="חיפוש בלוח…" enterkeyhint="search">
+    <div id="results"></div>
+  </section>
+</main>
+
+<nav id="tabs" hidden>
+  <button data-tab="vDay" class="on">יום</button>
+  <button data-tab="vPages">הלוח</button>
+  <button data-tab="vNotes">הלכות</button>
+  <button data-tab="vSearch">חיפוש</button>
+</nav>
+
+<input id="file" type="file" accept=".luachpack,.zip,application/zip,application/octet-stream" hidden>
+
+<div id="sheet" class="overlay" hidden><div class="sheet" id="sheetBody"></div></div>
+<div id="toast" hidden></div>
+
+<script src="jszip.min.js"></script>
+<script src="hebdate.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

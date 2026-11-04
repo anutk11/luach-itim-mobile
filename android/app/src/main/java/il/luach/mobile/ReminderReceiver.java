@@ -1,0 +1,15 @@
+package il.luach.mobile;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+
+public class ReminderReceiver extends BroadcastReceiver {
+    @Override
+    public void onReceive(Context context, Intent intent) {
+        String t = intent.getStringExtra("t");
+        String x = intent.getStringExtra("x");
+        int id = intent.getIntExtra("id", 0);
+        Reminders.notifyNow(context, 1000 + id, t == null ? "תזכורת" : t, x == null ? "" : x);
+    }
+}
