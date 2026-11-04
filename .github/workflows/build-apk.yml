@@ -2,6 +2,8 @@ name: Build APK
 on:
   push:
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,3 +23,16 @@ jobs:
         with:
           name: LuachItim-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Publish APK (release + apk branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk LuachItim.apk
+          gh release create "build-${{ github.run_number }}" LuachItim.apk --title "APK build ${{ github.run_number }}" --notes "Debug APK" --latest || true
+          git config user.name "github-actions"; git config user.email "actions@github.com"
+          git checkout --orphan apk
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name LuachItim.apk ! -name .git -exec rm -rf {} +
+          git add LuachItim.apk
+          git commit -qm "APK build ${{ github.run_number }}"
+          git push -f origin apk
