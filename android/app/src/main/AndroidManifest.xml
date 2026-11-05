@@ -25,6 +25,28 @@
             </intent-filter>
         </activity>
 
+        <!-- חלון קופץ מהאריח: ערכת נושא של דיאלוג, מחוץ לרשימת האפליקציות האחרונות -->
+        <activity
+            android:name=".PopupActivity"
+            android:exported="false"
+            android:theme="@style/PopupTheme"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:configChanges="orientation|screenSize|uiMode" />
+
+        <!-- אריח בהגדרות המהירות -->
+        <service
+            android:name=".ZmanimTileService"
+            android:exported="true"
+            android:label="זמני היום"
+            android:icon="@drawable/ic_tile"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <receiver android:name=".TileTickReceiver" android:exported="false" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
             <intent-filter>

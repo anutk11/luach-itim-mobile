@@ -2,7 +2,8 @@ package il.luach.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.view.View;
 import android.Manifest;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -83,6 +84,22 @@ public class MainActivity extends Activity {
         }
         filePathCallback.onReceiveValue(result);
         filePathCallback = null;
+    }
+
+    void setBars(String hex, boolean darkIcons) {
+        try {
+            int c = Color.parseColor(hex);
+            getWindow().setStatusBarColor(c);
+            getWindow().setNavigationBarColor(c);
+            web.setBackgroundColor(c);
+            View d = getWindow().getDecorView();
+            int f = d.getSystemUiVisibility();
+            if (darkIcons) f |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR; else f &= ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (Build.VERSION.SDK_INT >= 26) {
+                if (darkIcons) f |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR; else f &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            d.setSystemUiVisibility(f);
+        } catch (Exception ignored) {}
     }
 
     /** אנדרואיד 13+: הרשאת התראות (נשאלת כשמוסיפים תזכורת) */

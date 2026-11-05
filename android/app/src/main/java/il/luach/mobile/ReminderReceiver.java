@@ -10,6 +10,8 @@ public class ReminderReceiver extends BroadcastReceiver {
         String t = intent.getStringExtra("t");
         String x = intent.getStringExtra("x");
         int id = intent.getIntExtra("id", 0);
-        Reminders.notifyNow(context, 1000 + id, t == null ? "תזכורת" : t, x == null ? "" : x);
+        String m = intent.getStringExtra("m");
+        Reminders.notifyNow(context, 1000 + id, t == null ? "תזכורת" : t, x == null ? "" : x, m);
+        Reminders.schedule(context);          // משלים את ההתראות הקרובות — כך הן ממשיכות שנה שלמה בלי לפתוח את האפליקציה
     }
 }

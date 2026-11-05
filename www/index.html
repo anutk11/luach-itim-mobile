@@ -3,61 +3,83 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1c2a4a">
+<meta name="theme-color" content="#EBE9E4">
 <title>לוח עיתים לבינה</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="top">
-  <div class="row">
-    <button id="btnMenu" class="ib" aria-label="תפריט">⋮</button>
-    <div id="title">לוח עיתים לבינה</div>
-    <button id="btnGoto" class="chip">דלג לתאריך</button>
-    <button id="btnToday" class="chip">היום</button>
+  <div class="bar topBar">
+    <div id="title" class="brand">לוח עיתים לבינה</div>
+    <button id="btnSearch" class="btn sm icon" aria-label="חיפוש">🔍</button>
+    <button id="btnAccent" class="btn sm">צבע ▾</button>
+    <button id="btnTheme" class="btn sm icon" aria-label="מצב כהה/בהיר">☾</button>
+    <button id="btnMenu" class="btn sm icon" aria-label="תפריט">⋮</button>
   </div>
-  <div class="row nav">
-    <button id="btnNext" class="ib">›</button>
+  <div id="searchRow" class="bar searchBar" hidden>
+    <input id="q" type="search" placeholder="חיפוש בלוח: הלכות, יארצייטים, מנהגים…" enterkeyhint="search">
+  </div>
+  <div class="bar navBar nav">
+    <button id="btnPrev" class="btn sm">→ קודם</button>
     <select id="weekSel"></select>
-    <button id="btnPrev" class="ib">‹</button>
+    <button id="btnNext" class="btn sm">הבא ←</button>
   </div>
+  <div class="bar navBar nav2">
+    <button id="btnToday" class="btn primary sm">היום</button>
+    <button id="btnGoto" class="btn sm">דלג לתאריך</button>
+  </div>
+  <nav id="tabs" hidden>
+    <button data-tab="vDay" class="on">יום</button>
+    <button data-tab="vPages">שבוע — הלוח המקורי</button>
+  </nav>
 </header>
 
 <main id="empty" hidden>
-  <div class="emptybox">
+  <div class="emptybox card">
     <img src="icon.png" alt="" width="96" height="96">
     <h2>אין עדיין לוח</h2>
-    <p>ייצא את הלוח מהתוכנה במחשב<br>(ניהול ← ייצוא נתונים לפלאפון)<br>והעבר את הקובץ לפלאפון.</p>
-    <button class="primary" data-import>ייבוא נתונים ממחשב</button>
+    <p>ייצא את הלוח מהתוכנה במחשב<br>(לוחות ▾ ← ייצוא נתונים לפלאפון)<br>והעבר את הקובץ לפלאפון.</p>
+    <button class="btn primary" data-import>ייבוא נתונים ממחשב</button>
   </div>
 </main>
 
 <main id="app" hidden>
   <section id="vDay" class="view">
-    <div id="dayChips"></div>
-    <div id="dayHead"><div id="dayTitle"></div><div id="daySub"></div></div>
-    <div id="timesGrid"></div>
-    <div id="dayCards"></div>
+    <div class="dayLayout">
+      <div class="card main">
+        <div id="dayChips" class="segBar"></div>
+        <div id="dayTitle"></div>
+        <div id="daySub"></div>
+        <div class="sec">זמני היום ההלכתיים</div>
+        <div id="timesGrid"></div>
+        <div id="infoCards" class="infoRow"></div>
+        <div id="customsCard" class="icard" hidden><div class="ct">מנהגים ודינים ליום זה</div><div class="cb" id="customsBody"></div></div>
+        <div class="sec nh">הערה אישית ליום זה</div>
+        <textarea id="pnote" rows="3" placeholder="כתוב הערה ליום הזה…"></textarea>
+        <button id="pnoteSave" class="btn primary">שמור הערה</button>
+      </div>
+      <div class="card side">
+        <div class="sec">הלכות ומנהגי השבוע</div>
+        <div id="notesBox"></div>
+      </div>
+    </div>
   </section>
   <section id="vPages" class="view" hidden>
     <div id="pagesTools">
-      <button id="zOut" class="ib">−</button><button id="zFit" class="chip">התאם</button><button id="zIn" class="ib">+</button>
-      <button id="zMode" class="chip">עמוד אחד</button>
+      <div id="pagesDays" class="segBar mini"></div>
+      <div class="zrow">
+        <button id="zOut" class="btn sm icon">−</button>
+        <button id="zFit" class="btn sm">התאם למסך</button>
+        <button id="zIn" class="btn sm icon">+</button>
+        <button id="zMode" class="btn sm">עמוד אחד</button>
+      </div>
     </div>
     <div id="pagesScroll"><div id="pagesBox"></div></div>
   </section>
-  <section id="vNotes" class="view" hidden><div id="notesBox" class="card"></div></section>
   <section id="vSearch" class="view" hidden>
-    <input id="q" type="search" placeholder="חיפוש בלוח…" enterkeyhint="search">
     <div id="results"></div>
   </section>
 </main>
-
-<nav id="tabs" hidden>
-  <button data-tab="vDay" class="on">יום</button>
-  <button data-tab="vPages">הלוח</button>
-  <button data-tab="vNotes">הלכות</button>
-  <button data-tab="vSearch">חיפוש</button>
-</nav>
 
 <input id="file" type="file" accept=".luachpack,.zip,application/zip,application/octet-stream" hidden>
 
