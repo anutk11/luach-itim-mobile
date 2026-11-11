@@ -136,13 +136,20 @@ public class PopupActivity extends Activity {
         show(card);
     }
 
+    /** מסך מלא שקוף עם הכרטיס במרכז (ולא חלון "צף" של דיאלוג — בשיאומי חלון צף נפתח לפעמים ריק) */
     private void show(View card) {
         Window w = getWindow();
         w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        setContentView(card);
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
+        root.setBackgroundColor(0x73000000);
+        root.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
+        card.setClickable(true);                                  // לחיצה על הכרטיס לא סוגרת
         DisplayMetrics dm = getResources().getDisplayMetrics();
         int width = Math.min((int) (dm.widthPixels * 0.92f), px(420));
-        w.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+        root.addView(card, lp);
+        setContentView(root);
+        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
     private void addFooter(LinearLayout card, JSONObject cfg) {
