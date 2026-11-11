@@ -148,3 +148,20 @@ main{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 .accrow i{width:14px;height:14px;border-radius:50%;display:inline-block}
 .accrow button.on{border-color:var(--accent);color:var(--accent);font-weight:600}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(30px + env(safe-area-inset-bottom));background:#1D2433;color:#F8FAFC;padding:9px 18px;border-radius:14px;z-index:20;max-width:90%;text-align:center;font-size:13px}
+
+/* ===== אירועים וימי הולדת ===== */
+#evList{display:flex;flex-direction:column;gap:6px}
+#evList:empty{display:none}
+#evAdd{align-self:flex-start}
+.evrow{display:flex;align-items:center;gap:10px;width:100%;text-align:right;background:var(--glass-s);border:1px solid var(--border);border-radius:14px;padding:9px 12px;color:var(--text);font:inherit;font-size:14px;cursor:pointer}
+.evrow:active{background:var(--accent-soft)}
+.evrow i{font-style:normal;font-size:18px;flex:none}
+.evrow span{flex:1;min-width:0;line-height:1.4}
+.evrow b{display:block;font-weight:600}
+.evrow small{display:block;color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.evall{display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow:auto}
+.evnote{width:100%;border:1px solid var(--bs);background:var(--alt);color:var(--text);border-radius:12px;padding:8px 10px;font:inherit;font-size:14px;resize:vertical;margin-top:2px}
+.evnote:focus{outline:none;border-color:var(--accent)}
+.gsel.w label{width:74px}
+.gsel .unit{color:var(--muted);font-size:13px;flex:none}
+.gsel .btn.pick{flex:none}

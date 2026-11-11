@@ -3,13 +3,14 @@
 const DB = (() => {
   let _db;
   const open = () => _db ? Promise.resolve(_db) : new Promise((res, rej) => {
-    const r = indexedDB.open('luach-mobile', 2);
+    const r = indexedDB.open('luach-mobile', 3);
     r.onupgradeneeded = () => {
       const d = r.result, has = n => d.objectStoreNames.contains(n);
       if (!has('cals')) d.createObjectStore('cals', { keyPath: 'id' });
       if (!has('pages')) d.createObjectStore('pages');
       if (!has('notes')) d.createObjectStore('notes');     // הערות אישיות: מפתח = תאריך yyyy-mm-dd
       if (!has('kv')) d.createObjectStore('kv');           // הגדרות (תזכורות)
+      if (!has('events')) d.createObjectStore('events', { keyPath: 'id' });   // אירועים וימי הולדת
     };
     r.onsuccess = () => { _db = r.result; res(_db); };
     r.onerror = () => rej(r.error);
@@ -28,6 +29,9 @@ const DB = (() => {
     get: id => tx(['cals'], 'readonly', t => rq(t.objectStore('cals').get(id))),
     notesAll: () => tx(['notes'], 'readonly', async t => { const st = t.objectStore('notes'), k = await rq(st.getAllKeys()), v = await rq(st.getAll()); const o = {}; k.forEach((key, i) => o[key] = v[i]); return o; }),
     noteSet: (k, v) => tx(['notes'], 'readwrite', t => { v ? t.objectStore('notes').put(v, k) : t.objectStore('notes').delete(k); }),
+    evAll: () => tx(['events'], 'readonly', t => rq(t.objectStore('events').getAll())),
+    evPut: ev => tx(['events'], 'readwrite', t => { t.objectStore('events').put(ev); }),
+    evDel: id => tx(['events'], 'readwrite', t => { t.objectStore('events').delete(id); }),
     kvGet: k => tx(['kv'], 'readonly', t => rq(t.objectStore('kv').get(k))),
     kvSet: (k, v) => tx(['kv'], 'readwrite', t => { t.objectStore('kv').put(v, k); }),
     page: (id, p) => tx(['pages'], 'readonly', t => rq(t.objectStore('pages').get(id + ':' + p))),
@@ -57,7 +61,7 @@ const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמיש
 const DAY_LET = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const GREG = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const KEY_TIMES = ['הנץ החמה הנראה', 'שקיעת החמה', 'הדלקת נרות', 'צאת שבת'];
-const S = { tileItems: ['הנץ החמה הנראה', 'סוף זמן ק"ש (מג"א)', 'סוף זמן ק"ש (גר"א)', 'סוף זמן תפילה (גר"א)', 'חצות יום ולילה', 'מנחה גדולה', 'הדלקת נרות', 'שקיעת החמה', 'צאת הכוכבים'], notes: {}, rems: [], opts: { skipHoly: true }, cal: null, week: 0, day: 0, tab: 'vDay', zoom: 1, spread: null, hl: null, urls: [], pageReq: 0 };
+const S = { tileItems: ['הנץ החמה הנראה', 'סוף זמן ק"ש (מג"א)', 'סוף זמן ק"ש (גר"א)', 'סוף זמן תפילה (גר"א)', 'חצות יום ולילה', 'מנחה גדולה', 'הדלקת נרות', 'שקיעת החמה', 'צאת הכוכבים'], notes: {}, events: [], gsync: { calId: '', cats: {} }, rems: [], opts: { skipHoly: true }, cal: null, week: 0, day: 0, tab: 'vDay', zoom: 1, spread: null, hl: null, urls: [], pageReq: 0 };
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -123,7 +127,7 @@ function chipsHtml() {
   const w = S.cal.weeks[S.week], today = iso(new Date());
   return DAY_NAMES.map((n, i) => {
     const d = dayDate(w, i);
-    return `<button data-d="${i}" class="${i === S.day ? 'on' : ''} ${iso(d) === today ? 'today' : ''} ${S.notes[iso(d)] ? 'hasnote' : ''}">${DAY_LET[i]}<b>${d.getDate()}</b></button>`;
+    return `<button data-d="${i}" class="${i === S.day ? 'on' : ''} ${iso(d) === today ? 'today' : ''} ${S.notes[iso(d)] || Ev.has(iso(d)) ? 'hasnote' : ''}">${DAY_LET[i]}<b>${d.getDate()}</b></button>`;
   }).join('');
 }
 function renderChips() { const h = chipsHtml(); $('#dayChips').innerHTML = h; $('#pagesDays').innerHTML = h; }
@@ -156,13 +160,15 @@ function renderDay() {
       if (v) S.notes[dk] = v; else delete S.notes[dk];
       if (S.cal) S.cal._corpus = null;
       DB.noteSet(dk, v).catch(() => toast('שמירת ההערה נכשלה'));
-      const chip = $(`#dayChips button[data-d="${S.day}"]`); if (chip) chip.classList.toggle('hasnote', !!v);
+      const chip = $(`#dayChips button[data-d="${S.day}"]`); if (chip) chip.classList.toggle('hasnote', !!v || Ev.has(dk));
+      Ev.queueSync();
     }
     if (explicit === true) toast('ההערה נשמרה');
   };
   ta.oninput = () => { clearTimeout(nt); nt = setTimeout(save, 500); };
   ta.onblur = () => save();
   $('#pnoteSave').onclick = () => save(true);
+  Ev.renderDay(dk);
 }
 function renderNotes() {
   let html = S.cal.data.notes[String(S.week)] || '';
@@ -305,6 +311,7 @@ function buildCorpus() {
     const p = posOfDate(dk); if (!p) continue;
     out.push({ w: p[0], d: p[1], text: 'הערה: ' + t, n: normW(t) });
   }
+  for (const e of Ev.corpus()) { const p = posOfDate(e.dk); if (p) out.push({ w: p[0], d: p[1], text: e.text, n: normW(e.text) }); }
   c._corpus = out; return out;
 }
 function doSearch(q) {
@@ -467,6 +474,7 @@ async function openMenu() {
   body.onclick = null;
   body.innerHTML = `<h3>לוחות</h3>
   ${S.cal ? '<button class="mitem" id="mRem">🔔 תזכורות…</button><button class="mitem" id="mTile">⏱ זמנים באריח ובחלון הקופץ…</button>' : ''}
+  ${S.cal ? '<button class="mitem" id="mEv">📌 אירועים וימי הולדת…</button><button class="mitem" id="mSync">📅 שיתוף עם יומן גוגל…</button>' : ''}
   <button class="mitem" data-import>ייבוא נתונים ממחשב…</button>
   ${cals.length > 1 ? '<button class="mitem" id="mCals">החלף לוח…</button>' : ''}
   ${S.cal ? '<button class="mitem danger" id="mDel">מחק את הלוח הנוכחי</button>' : ''}
@@ -475,6 +483,8 @@ async function openMenu() {
   $('#mClose').onclick = closeSheet;
   if ($('#mRem')) $('#mRem').onclick = openReminders;
   if ($('#mTile')) $('#mTile').onclick = openTileItems;
+  if ($('#mEv')) $('#mEv').onclick = () => Ev.openList();
+  if ($('#mSync')) $('#mSync').onclick = () => Ev.openSync();
   if ($('#mCals')) $('#mCals').onclick = () => {
     body.innerHTML = '<h3>בחר לוח</h3>' + cals.map(c => `<button class="mitem" data-c="${esc(c.id)}">${esc(c.name)} <small>(${esc(c.created || '')})</small></button>`).join('');
     body.onclick = async e => { const b = e.target.closest('[data-c]'); if (!b) return; closeSheet(); body.onclick = null; await openCal(b.dataset.c); showShell(); const p = todayPos(); goto(p[0], p[1], 'vDay'); planReminders(); syncTile(); };
@@ -514,6 +524,7 @@ async function importPack(file) {
   }
   const pn = data.personal_notes || {}; delete data.personal_notes;
   for (const [k, v] of Object.entries(pn)) if (v && !S.notes[k]) { S.notes[k] = v; await DB.noteSet(k, v); }   // לא דורסים הערות שנכתבו בפלאפון
+  Ev.queueSync();
   const id = `${m.name}|${m.hebrew_year}`;
   const cal = { id, name: m.name, hebrew_year: m.hebrew_year, created: m.created, weeks: m.weeks, page_sizes: m.page_sizes, geo: m.geo || {}, in_israel: m.in_israel == null ? 1 : m.in_israel, data, words };
   await DB.save(cal, pages, (a, b) => toast(`שומר… ${a}/${b}`, 0));
@@ -735,6 +746,8 @@ window.__back = () => {                                 // כפתור "חזור"
   try { S.rems = (await DB.kvGet('reminders')) || []; } catch (e) {}
   try { Object.assign(S.opts, (await DB.kvGet('remopts')) || {}); } catch (e) {}
   try { const ti = await DB.kvGet('tileitems'); if (ti) S.tileItems = ti; } catch (e) {}
+  try { await Ev.load(); } catch (e) { console.error(e); }
   showShell();
   if (S.cal) { const p = todayPos(); goto(p[0], p[1], 'vDay'); planReminders(); syncTile(); }
+  Ev.queueSync();
 })();

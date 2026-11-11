@@ -1,0 +1,267 @@
+'use strict';
+/* ===== אירועים, ימי הולדת עבריים ושיתוף עם יומן גוגל =====
+   נטען לפני app.js; משתמש ב-S, DB, $, Heb וכו' רק בזמן ריצה.
+   כל קטגוריה היא רשומה ב-CATS — כדי להוסיף קטגוריה חדשה מספיק להוסיף רשומה. */
+const Ev = (() => {
+  const YEARS_AHEAD = 20;                                   // לכמה שנים קדימה נכתבים ימי הולדת ליומן
+  const CONTACT_LABEL = 'יום הולדת עברי';
+  const HEB_MONTHS = [['7', 'תשרי'], ['8', 'חשוון'], ['9', 'כסלו'], ['10', 'טבת'], ['11', 'שבט'], ['12', 'אדר'], ['12a', 'אדר א׳'], ['12b', 'אדר ב׳'],
+    ['1', 'ניסן'], ['2', 'אייר'], ['3', 'סיוון'], ['4', 'תמוז'], ['5', 'אב'], ['6', 'אלול']];
+  const monthLabel = hm => (HEB_MONTHS.find(x => x[0] === hm) || ['', ''])[1];
+  const native = () => (typeof window.AndroidCal !== 'undefined' && window.AndroidCal) || null;
+  const val = id => { const e = $(id); return e ? e.value.trim() : ''; };
+  const newId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const todayIso = () => iso(new Date());
+
+  /* --- תאריך עברי שחוזר כל שנה --- */
+  // אדר: מי שנולד באדר של שנה פשוטה — בשנה מעוברת באדר ב׳; אדר א׳ נשאר אדר א׳; אדר ב׳ נשאר אדר ב׳
+  const monthIn = (hm, hy) => hm === '12a' ? 12 : (hm === '12' || hm === '12b') ? (Heb.isLeap(hy) ? 13 : 12) : +hm;
+  const codeOf = h => h.m === 13 ? '12b' : h.m === 12 ? (Heb.isLeap(h.y) ? '12a' : '12') : String(h.m);
+  // יום ל׳ בחודש שיש בו רק כ״ט באותה שנה — גולש לא׳ בחודש שאחריו
+  const hebIso = (hm, hd, hy) => { const [y, m, d] = Heb.dateOfRd(Heb.toRd(hy, monthIn(hm, hy), hd)); return `${y}-${pad(m)}-${pad(d)}`; };
+  const hebYearOf = dk => { const d = parseIso(dk); return Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()).y; };
+
+  /* --- קטגוריות --- */
+  const noteBox = ev => `<textarea id="eNote" class="evnote" rows="3" placeholder="הערות">${esc(ev.note || '')}</textarea>`;
+  const dated = {                                           // התנהגות משותפת לאירוע עם תאריך לועזי קבוע
+    on(ev, dk) { return ev.date === dk ? { title: this.title(ev), sub: this.sub(ev) } : null; },
+    occ(ev) { return ev.date ? [{ d: ev.date, t: this.title(ev), x: this.desc(ev), tm: ev.time || '' }] : []; },
+    next(ev) { return ev.date || ''; },
+  };
+  const CATS = {
+    event: Object.assign({}, dated, {
+      label: 'אירוע', plural: 'אירועים', icon: '📌',
+      title: ev => ev.title || '',
+      sub: ev => [ev.time, ev.note].filter(Boolean).join(' · '),
+      desc: ev => ev.note || '',
+      form: ev => `
+        <div class="gsel"><label>כותרת</label><input id="eTitle" type="text" value="${esc(ev.title || '')}"></div>
+        <div class="gsel"><label>תאריך</label><input id="eDate" type="date" value="${esc(ev.date || '')}"></div>
+        <div class="gsel"><label>שעה</label><input id="eTime" type="time" value="${esc(ev.time || '')}"><span class="unit">לא חובה</span></div>
+        ${noteBox(ev)}`,
+      read(ev) {
+        ev.title = val('#eTitle'); ev.date = val('#eDate'); ev.time = val('#eTime'); ev.note = val('#eNote');
+        return !ev.title ? 'חסרה כותרת' : !ev.date ? 'חסר תאריך' : '';
+      },
+    }),
+    birthday: {
+      label: 'יום הולדת', plural: 'ימי הולדת', icon: '🎂',
+      hebText: ev => `${Heb.gematria(ev.hd)} ${monthLabel(ev.hm)}`,
+      title(ev, hy) { const age = ev.hy && hy ? hy - ev.hy : 0; return `יום הולדת ${ev.name || ''}` + (age > 0 ? ` (${age})` : ''); },
+      on(ev, dk, h) {
+        if (ev.hy && h.y < ev.hy) return null;
+        return hebIso(ev.hm, ev.hd, h.y) === dk ? { title: this.title(ev, h.y), sub: [this.hebText(ev), ev.note].filter(Boolean).join(' · ') } : null;
+      },
+      occ(ev) {
+        const out = [], y0 = hebYearOf(todayIso()), t = todayIso();
+        for (let y = y0; y < y0 + YEARS_AHEAD; y++) {
+          if (ev.hy && y < ev.hy) continue;
+          const d = hebIso(ev.hm, ev.hd, y); if (d < t) continue;
+          out.push({ d, y, t: '🎂 ' + this.title(ev, y), x: [this.hebText(ev) + ' ' + Heb.gematria(y % 1000), ev.note].filter(Boolean).join('\n'), tm: '' });
+        }
+        return out;
+      },
+      next(ev) { const o = this.occ(ev); return o.length ? o[0].d : ''; },
+      form(ev) {
+        const days = Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}" ${ev.hd === i + 1 ? 'selected' : ''}>${Heb.gematria(i + 1)}</option>`).join('');
+        const months = HEB_MONTHS.map(([k, n]) => `<option value="${k}" ${ev.hm === k ? 'selected' : ''}>${n}</option>`).join('');
+        return `
+        <div class="gsel"><label>שם</label><input id="eName" type="text" value="${esc(ev.name || '')}">${native() ? '<button class="btn sm pick" id="ePick">אנשי קשר</button>' : ''}</div>
+        <div class="gsel"><label>תאריך</label><select id="eHd">${days}</select><select id="eHm">${months}</select></div>
+        <div class="gsel w"><label>שנת לידה</label><input id="eHy" type="number" min="5600" max="6000" placeholder="עברית, במספר — למשל 5763 (לא חובה)" value="${ev.hy || ''}"></div>
+        <h4 class="fh">לא ידוע התאריך העברי? אפשר לחשב מהלועזי</h4>
+        <div class="gsel"><label>לועזי</label><input id="eG" type="date"></div>
+        <div class="optrow"><div>נולד אחרי השקיעה<small>התאריך העברי הוא של היום שאחרי</small></div><label class="sw"><input type="checkbox" id="eNight"><span></span></label></div>
+        <div class="optrow" id="eCRow" ${ev.contact ? '' : 'hidden'}><div>לרשום את התאריך העברי גם באיש הקשר<small id="eCName">${esc(ev.contact ? ev.contact.name : '')}</small></div>
+          <label class="sw"><input type="checkbox" id="eToC" ${ev.toContact ? 'checked' : ''}><span></span></label></div>
+        ${noteBox(ev)}`;
+      },
+      bind(ev) {
+        const calc = () => {
+          const g = val('#eG'); if (!g) return;
+          const d = addDays(parseIso(g), $('#eNight').checked ? 1 : 0), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate());
+          $('#eHd').value = h.d; $('#eHm').value = codeOf(h); $('#eHy').value = h.y;
+        };
+        $('#eG').onchange = calc; $('#eNight').onchange = calc;
+        if ($('#ePick')) $('#ePick').onclick = () => {
+          window.__contact = c => {
+            if (!c || !c.name || !$('#eName')) return;
+            $('#eName').value = c.name; ev.contact = { name: c.name, uri: c.uri };
+            $('#eCRow').hidden = false; $('#eCName').textContent = c.name; $('#eToC').checked = true;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(c.bday || '')) { $('#eG').value = c.bday; calc(); toast('התאריך העברי חושב מיום ההולדת הלועזי של איש הקשר'); }
+          };
+          try { native().pickContact(); } catch (e) { toast('לא ניתן לפתוח את אנשי הקשר'); }
+        };
+      },
+      read(ev) {
+        ev.name = val('#eName'); ev.hd = +val('#eHd'); ev.hm = val('#eHm'); ev.note = val('#eNote');
+        const y = +val('#eHy'); ev.hy = y >= 5600 && y <= 6000 ? y : null;
+        ev.toContact = !!(ev.contact && $('#eToC') && $('#eToC').checked);
+        return !ev.name ? 'חסר שם' : (!ev.hd || !ev.hm) ? 'חסר תאריך עברי' : '';
+      },
+      seed(ev, dk) { const d = parseIso(dk), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()); ev.hd = h.d; ev.hm = codeOf(h); },
+      after(ev) { if (ev.toContact && ev.contact && native()) writeContact(ev); },
+    },
+  };
+
+  /* --- נתונים --- */
+  async function load() {
+    try { S.events = (await DB.evAll()) || []; } catch (e) { S.events = []; }
+    try { const g = await DB.kvGet('gsync'); if (g) S.gsync = Object.assign({ calId: '', cats: {} }, g); } catch (e) {}
+  }
+  function on(dk) {
+    if (!S.events.length) return [];
+    const d = parseIso(dk), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()), out = [];
+    for (const ev of S.events) { const c = CATS[ev.cat]; if (!c) continue; const o = c.on(ev, dk, h); if (o) out.push(Object.assign({ ev, c }, o)); }
+    return out.sort((a, b) => (a.ev.time || '').localeCompare(b.ev.time || ''));
+  }
+  const has = dk => on(dk).length > 0;
+  function corpus() {
+    const out = [];
+    for (const ev of S.events) { const c = CATS[ev.cat]; if (!c) continue; for (const o of c.occ(ev)) out.push({ dk: o.d, text: `${c.label}: ${o.t}${o.x ? ' · ' + o.x.replace(/\n/g, ' · ') : ''}` }); }
+    return out;
+  }
+  function changed() {
+    if (S.cal) { S.cal._corpus = null; render(); }
+    queueSync();
+  }
+
+  /* --- תצוגה במסך "יום" --- */
+  function renderDay(dk) {
+    const box = $('#evList'); if (!box) return;
+    box.innerHTML = on(dk).map(o => `<button class="evrow" data-id="${esc(o.ev.id)}"><i>${o.c.icon}</i><span><b>${esc(o.title)}</b>${o.sub ? `<small>${esc(o.sub)}</small>` : ''}</span></button>`).join('');
+    box.onclick = e => { const b = e.target.closest('[data-id]'); if (b) openEdit(S.events.find(x => x.id === b.dataset.id)); };
+    $('#evAdd').onclick = () => openEdit(null, dk);
+  }
+
+  /* --- עריכה --- */
+  function openEdit(ev, dk) {
+    const isNew = !ev, seedDk = dk || todayIso();
+    const fresh = cat => { const e = { id: newId(), cat, date: seedDk }; if (CATS[cat].seed) CATS[cat].seed(e, seedDk); return e; };
+    let cur = ev ? JSON.parse(JSON.stringify(ev)) : fresh('event');
+    const body = $('#sheetBody'); body.onclick = null;
+    const draw = () => {
+      const c = CATS[cur.cat];
+      body.innerHTML = `<h3>${c.icon} ${isNew ? c.label + ' — הוספה' : c.label + ' — עריכה'}</h3>
+        ${isNew ? `<div class="gsel"><label>סוג</label><select id="eCat">${Object.entries(CATS).map(([k, x]) => `<option value="${k}" ${k === cur.cat ? 'selected' : ''}>${x.icon} ${x.label}</option>`).join('')}</select></div>` : ''}
+        ${c.form(cur)}
+        <div class="gact" style="margin-top:12px"><button class="btn" id="eCancel">ביטול</button>${isNew ? '' : '<button class="btn" id="eDel" style="color:#d33">מחק</button>'}<button class="btn primary go" id="eSave">שמור</button></div>`;
+      if ($('#eCat')) $('#eCat').onchange = e => { cur = Object.assign(fresh(e.target.value), { id: cur.id }); draw(); };
+      if (c.bind) c.bind(cur);
+      $('#eCancel').onclick = closeSheet;
+      if ($('#eDel')) $('#eDel').onclick = async e => {
+        if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'בטוח? מחק'; return; }   // ב-WebView אין confirm
+        S.events = S.events.filter(x => x.id !== cur.id);
+        try { await DB.evDel(cur.id); } catch (err) { toast('המחיקה נכשלה'); }
+        closeSheet(); changed();
+      };
+      $('#eSave').onclick = async () => {
+        const err = c.read(cur); if (err) { toast(err); return; }
+        const i = S.events.findIndex(x => x.id === cur.id);
+        if (i >= 0) S.events[i] = cur; else S.events.push(cur);
+        try { await DB.evPut(cur); } catch (e) { toast('השמירה נכשלה'); return; }
+        closeSheet(); changed(); toast('נשמר');
+        if (c.after) c.after(cur);
+      };
+    };
+    $('#sheet').hidden = false; draw();
+  }
+
+  /* --- רשימת כל האירועים (מהתפריט) --- */
+  function openList() {
+    const body = $('#sheetBody'); body.onclick = null;
+    const fmtD = d => d ? d.split('-').reverse().join('/') : '';
+    const rows = S.events.map(ev => ({ ev, c: CATS[ev.cat] })).filter(x => x.c).map(x => Object.assign(x, { nx: x.c.next(x.ev) }))
+      .sort((a, b) => (a.nx || '9').localeCompare(b.nx || '9'));
+    body.innerHTML = `<h3>📌 אירועים וימי הולדת</h3>
+      <div class="evall">${rows.map(r => `<button class="evrow" data-id="${esc(r.ev.id)}"><i>${r.c.icon}</i><span><b>${esc(r.c.title(r.ev))}</b><small>${esc([r.c.hebText ? r.c.hebText(r.ev) : '', fmtD(r.nx)].filter(Boolean).join(' · '))}</small></span></button>`).join('') || '<div class="muted">אין אירועים עדיין</div>'}</div>
+      <div class="gact" style="margin-top:12px"><button class="btn" id="lClose">סגור</button><button class="btn primary go" id="lAdd">➕ הוסף</button></div>`;
+    $('#sheet').hidden = false;
+    $('#lClose').onclick = closeSheet;
+    $('#lAdd').onclick = () => openEdit(null, S.cal ? iso(dayDate(S.cal.weeks[S.week], S.day)) : todayIso());
+    body.querySelector('.evall').onclick = e => { const b = e.target.closest('[data-id]'); if (b) openEdit(S.events.find(x => x.id === b.dataset.id)); };
+  }
+
+  /* --- הרשאות (התשובה חוזרת מאנדרואיד דרך window.__perm) --- */
+  const permWait = {};
+  window.__perm = (kind, ok) => { const f = permWait[kind]; delete permWait[kind]; if (f) f(!!ok); };
+  function withPerm(kind, fn) {
+    const n = native(); if (!n) return fn(false);
+    if (n.hasPerm(kind)) return fn(true);
+    permWait[kind] = fn; n.requestPerm(kind);
+  }
+
+  /* --- אנשי קשר --- */
+  function writeContact(ev) {
+    withPerm('contacts', ok => {
+      if (!ok) { toast('אין הרשאה לאנשי הקשר — התאריך לא נרשם באיש הקשר', 4000); return; }
+      const c = CATS.birthday;
+      const date = ev.hy ? hebIso(ev.hm, ev.hd, ev.hy) : (c.next(ev) || todayIso());
+      let r = 'err'; try { r = native().setContactHebBirthday(ev.contact.uri, `${CONTACT_LABEL} · ${c.hebText(ev)}`, date); } catch (e) {}
+      toast(r === 'ok' ? `התאריך העברי נרשם אצל ${ev.contact.name}` : 'לא הצלחתי לרשום את התאריך באיש הקשר', 3500);
+    });
+  }
+
+  /* --- שיתוף עם יומן גוגל (דרך היומן של הטלפון) --- */
+  const syncCats = () => [['note', 'הערות אישיות', '📝']].concat(Object.entries(CATS).map(([k, c]) => [k, c.plural, c.icon]));
+  function calItems() {
+    const g = S.gsync.cats, out = [];
+    if (g.note) for (const [dk, t] of Object.entries(S.notes)) out.push({ k: 'note:' + dk, t: '📝 ' + String(t).split('\n')[0].slice(0, 60), x: t, d: dk, tm: '' });
+    for (const ev of S.events) {
+      const c = CATS[ev.cat]; if (!c || !g[ev.cat]) continue;
+      for (const o of c.occ(ev)) out.push({ k: ev.id + (o.y ? ':' + o.y : ''), t: o.t, x: o.x || '', d: o.d, tm: o.tm || '' });
+    }
+    return out;
+  }
+  let syncT = null, syncManual = false;
+  function queueSync() { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 1500); }
+  function sync(manual) {
+    const n = native(), g = S.gsync; if (!n) return;
+    if (!g.calId) { if (manual) toast('צריך לבחור יומן קודם'); return; }
+    if (!n.hasPerm('calendar')) { if (manual) toast('אין הרשאה ליומן'); return; }
+    syncManual = manual;
+    try { n.sync(String(g.calId), JSON.stringify(calItems())); } catch (e) { console.error(e); }
+  }
+  window.__calSync = r => {
+    const g = S.gsync;
+    if (r && r.ok) { g.last = { at: Date.now(), n: r.total }; DB.kvSet('gsync', g); if (syncManual) toast(`היומן עודכן: ${r.added} נוספו, ${r.updated} עודכנו, ${r.removed} הוסרו`, 3500); }
+    else if (syncManual || (r && r.err === 'perm')) toast('העדכון ליומן נכשל' + (r && r.err === 'perm' ? ' — אין הרשאה' : ''), 4000);
+    syncManual = false;
+    const e = $('#sInfo'); if (e) e.textContent = statusText();
+  };
+  function statusText() {
+    const l = S.gsync.last; if (!l) return '';
+    const d = new Date(l.at);
+    return `עדכון אחרון: ${d.getDate()}/${d.getMonth() + 1} ${d.getHours()}:${pad(d.getMinutes())} · ${l.n} פריטים ביומן`;
+  }
+  function openSync() {
+    const body = $('#sheetBody'), n = native(), g = S.gsync; body.onclick = null;
+    const save = () => DB.kvSet('gsync', g);
+    const draw = () => {
+      const perm = !!(n && n.hasPerm('calendar'));
+      let cals = []; if (perm) { try { cals = JSON.parse(n.calendars()) || []; } catch (e) {} }
+      body.innerHTML = `<h3>📅 שיתוף עם יומן גוגל</h3>
+        <p class="hint">מה שתסמן כאן נכתב אוטומטית ליומן של הטלפון, והטלפון מסנכרן אותו לחשבון הגוגל שלך. ימי הולדת עבריים נכתבים ל-${YEARS_AHEAD} השנים הקרובות, כל שנה בתאריך הלועזי שלה.</p>
+        ${!n ? '<p class="hint"><b>זמין רק באפליקציית האנדרואיד.</b></p>' : !perm ? '<button class="btn primary" id="sPerm" style="width:100%;margin-bottom:10px">אפשר גישה ליומן</button>' : `
+        <div class="gsel"><label>יומן</label><select id="sCal"><option value="">— בחר יומן —</option>${cals.map(c => `<option value="${esc(c.id)}" ${String(c.id) === String(g.calId) ? 'selected' : ''}>${esc(c.name)}${c.account && c.account !== c.name ? ' (' + esc(c.account) + ')' : ''}</option>`).join('')}</select></div>
+        ${cals.length ? '' : '<p class="hint">לא נמצא יומן שאפשר לכתוב אליו. צריך לחבר חשבון גוגל בהגדרות הטלפון ולהפעיל בו סנכרון יומן.</p>'}
+        ${syncCats().map(([k, name, ic]) => `<div class="optrow"><div>${ic} ${esc(name)}</div><label class="sw"><input type="checkbox" data-cat="${k}" ${g.cats[k] ? 'checked' : ''}><span></span></label></div>`).join('')}
+        <div class="ginfo" id="sInfo">${esc(statusText())}</div>`}
+        <div class="gact" style="margin-top:12px"><button class="btn" id="sClose">סגור</button>${perm ? '<button class="btn" id="sClear" style="color:#d33">הסר הכל מהיומן</button><button class="btn primary go" id="sNow">עדכן עכשיו</button>' : ''}</div>`;
+      $('#sClose').onclick = closeSheet;
+      if ($('#sPerm')) $('#sPerm').onclick = () => withPerm('calendar', ok => { if (!ok) toast('לא ניתנה הרשאה ליומן'); draw(); });
+      if ($('#sCal')) $('#sCal').onchange = e => { g.calId = e.target.value; save(); if (g.calId) sync(true); };
+      body.querySelectorAll('input[data-cat]').forEach(cb => cb.onchange = () => { g.cats[cb.dataset.cat] = cb.checked; save(); sync(true); });
+      if ($('#sNow')) $('#sNow').onclick = () => sync(true);
+      if ($('#sClear')) $('#sClear').onclick = e => {
+        if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'בטוח? הסר'; return; }
+        let r = -1; try { r = n.clear(); } catch (err) {}
+        g.cats = {}; g.last = null; save(); draw();
+        toast(r >= 0 ? `הוסרו ${r} פריטים מהיומן, והשיתוף כובה` : 'ההסרה נכשלה', 3500);
+      };
+    };
+    $('#sheet').hidden = false; draw();
+  }
+
+  return { CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
+})();

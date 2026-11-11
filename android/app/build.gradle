@@ -10,13 +10,29 @@ android {
         applicationId "il.luach.mobile"
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        // עולה בכל בנייה (דקות מאז 1970), כדי שכל APK חדש יותקן כעדכון מעל הקודם
+        versionCode ((int) (System.currentTimeMillis() / 60000L))
+        versionName "1.1"
+    }
+
+    // מפתח חתימה קבוע (שמור במאגר) — בלי זה כל בנייה ב-GitHub נחתמת במפתח אקראי אחר,
+    // ואז אנדרואיד מסרב לעדכן וצריך להסיר את ההתקנה (ולאבד את הלוח וההערות).
+    signingConfigs {
+        fixed {
+            storeFile file('luach-update.keystore')
+            storePassword 'luach-itim'
+            keyAlias 'luach'
+            keyPassword 'luach-itim'
+        }
     }
 
     buildTypes {
+        debug {
+            signingConfig signingConfigs.fixed
+        }
         release {
             minifyEnabled false
+            signingConfig signingConfigs.fixed
         }
     }
     compileOptions {

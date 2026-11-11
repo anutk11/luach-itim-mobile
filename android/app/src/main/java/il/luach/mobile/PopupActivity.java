@@ -41,6 +41,21 @@ public class PopupActivity extends Activity {
         super.onCreate(savedInstanceState);
         setFinishOnTouchOutside(true);
         dp = getResources().getDisplayMetrics().density;
+        try {
+            build();
+        } catch (Throwable t) {                                  // במקום חלון ריק/קריסה: מציגים מה השתבש
+            TextView tv = new TextView(this);
+            tv.setText("לא ניתן להציג את זמני היום.\nפתח את האפליקציה פעם אחת ונסה שוב.\n\n" + t);
+            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            tv.setTextColor(Color.BLACK);
+            tv.setBackgroundColor(Color.WHITE);
+            tv.setPadding(px(20), px(18), px(20), px(18));
+            tv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            show(tv);
+        }
+    }
+
+    private void build() {
 
         JSONObject cfg = TileData.cfg(this);
         boolean dark = cfg.optBoolean("dark", false);
