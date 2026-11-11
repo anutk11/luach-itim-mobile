@@ -24,6 +24,7 @@ public final class Reminders {
         return "silent".equals(mode) ? "rem2_silent" : "rem2_alert";
     }
     static final String ACTION = "il.luach.mobile.REMIND";
+    static final String ACTION_STOP = "il.luach.mobile.REMIND_STOP";
     private static final String PREFS = "reminders";
     private static final int MAX = 100;
 
@@ -103,6 +104,14 @@ public final class Reminders {
                 .setStyle(new Notification.BigTextStyle().bigText(text))
                 .setContentIntent(tap)
                 .setAutoCancel(true);
+        if (snd) {
+            Intent stop = new Intent(ctx, ReminderReceiver.class).setAction(ACTION_STOP).putExtra("nid", id);
+            PendingIntent ps = PendingIntent.getBroadcast(ctx, 50000 + (id % 10000), stop, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+            b.setDeleteIntent(ps);
+            if (Build.VERSION.SDK_INT >= 23) {
+                b.addAction(new Notification.Action.Builder(android.graphics.drawable.Icon.createWithResource(ctx, android.R.drawable.ic_lock_silent_mode), "השתק", ps).build());
+            }
+        }
         try {
             nm.notify(id, b.build());
         } catch (SecurityException ignored) {}   // אין הרשאת התראות
@@ -112,34 +121,102 @@ public final class Reminders {
         }
     }
 
-    /** הצליל מנוגן ישירות (צליל ההתראות של הטלפון, בעוצמת ההתראות) ולא דרך הערוץ —
-     *  כך הוא עובד גם בשיאומי, שמכבה את הצליל של ערוצי התראות חדשים. במצב שקט/רטט של הטלפון לא מנגנים. */
+    /* ===== צליל התזכורות =====
+       הצליל והרטט מנוגנים מהאפליקציה ולא דרך ערוץ ההתראות — כך הם עובדים גם בשיאומי, שמכבה צליל של ערוצים חדשים.
+       אפשר לבחור צליל (מצלילי הטלפון או קובץ שמע), ולבחור שהצליל לא יושפע ממצב שקט/רטט של הטלפון
+       (אז הוא מתנגן כמו שעון מעורר, בעוצמת השעון המעורר). */
+    private static final String TONE = "tone";
+    private static final long MAX_PLAY_MS = 30000;
     private static android.media.Ringtone playing;      // הפניה חיה כדי שהצליל לא ייעצר באמצע
+    private static final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private static final Runnable stopper = Reminders::stopSound;
+
+    private static SharedPreferences tonePrefs(Context ctx) { return ctx.getSharedPreferences(TONE, Context.MODE_PRIVATE); }
+
+    static boolean ignoreProfile(Context ctx) { return tonePrefs(ctx).getBoolean("ignore", false); }
+    static void setIgnoreProfile(Context ctx, boolean on) { tonePrefs(ctx).edit().putBoolean("ignore", on).apply(); }
+
+    /** uri ריק / null = צליל ההתראות של הטלפון */
+    static void setTone(Context ctx, android.net.Uri uri) {
+        SharedPreferences.Editor e = tonePrefs(ctx).edit();
+        if (uri == null || uri.equals(android.provider.Settings.System.DEFAULT_NOTIFICATION_URI)) e.remove("uri").remove("name");
+        else e.putString("uri", uri.toString()).putString("name", toneName(ctx, uri));
+        e.apply();
+    }
+
+    static android.net.Uri toneUri(Context ctx) {
+        String s = tonePrefs(ctx).getString("uri", null);
+        return s == null ? null : android.net.Uri.parse(s);
+    }
+
+    /** {name, custom, ignore} לתצוגה בדף */
+    static String toneInfo(Context ctx) {
+        try {
+            SharedPreferences sp = tonePrefs(ctx);
+            boolean custom = sp.getString("uri", null) != null;
+            return new JSONObject().put("name", custom ? sp.getString("name", "צליל שנבחר") : "צליל ההתראות של הטלפון")
+                    .put("custom", custom).put("ignore", sp.getBoolean("ignore", false)).toString();
+        } catch (Exception e) {
+            return "{}";
+        }
+    }
+
+    static String toneName(Context ctx, android.net.Uri uri) {
+        try (android.database.Cursor c = ctx.getContentResolver().query(uri, new String[]{android.provider.OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+            if (c != null && c.moveToFirst() && c.getString(0) != null) return c.getString(0).replaceFirst("\\.[A-Za-z0-9]{2,4}$", "");
+        } catch (Exception ignored) {}
+        try {
+            android.media.Ringtone r = android.media.RingtoneManager.getRingtone(ctx, uri);
+            if (r != null) return r.getTitle(ctx);
+        } catch (Exception ignored) {}
+        return "צליל שנבחר";
+    }
 
     static void playSound(Context ctx) {
         try {
+            boolean ignore = ignoreProfile(ctx);
             android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-            if (am != null && am.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL) return;
-            android.net.Uri uri = android.media.RingtoneManager.getActualDefaultRingtoneUri(ctx, android.media.RingtoneManager.TYPE_NOTIFICATION);
-            if (uri == null) uri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
-            android.media.Ringtone r = android.media.RingtoneManager.getRingtone(ctx.getApplicationContext(), uri);
+            if (!ignore && am != null && am.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL) return;
+            android.media.AudioAttributes aa = new android.media.AudioAttributes.Builder()
+                    .setUsage(ignore ? android.media.AudioAttributes.USAGE_ALARM : android.media.AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build();
+            Context app = ctx.getApplicationContext();
+            android.media.Ringtone r = null;
+            android.net.Uri chosen = toneUri(ctx);
+            if (chosen != null) {
+                try { r = android.media.RingtoneManager.getRingtone(app, chosen); } catch (Exception ignored) {}
+            }
+            if (r == null) {
+                android.net.Uri def = android.media.RingtoneManager.getActualDefaultRingtoneUri(ctx, android.media.RingtoneManager.TYPE_NOTIFICATION);
+                r = android.media.RingtoneManager.getRingtone(app, def != null ? def : android.provider.Settings.System.DEFAULT_NOTIFICATION_URI);
+            }
             if (r == null) return;
-            r.setAudioAttributes(new android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
-            if (playing != null) { try { playing.stop(); } catch (Exception ignored) {} }
+            r.setAudioAttributes(aa);
+            stopSound();
             playing = r;
             r.play();
+            main.postDelayed(stopper, MAX_PLAY_MS);            // צליל ארוך (שיר) נעצר אחרי חצי דקה
         } catch (Exception ignored) {}
+    }
+
+    static void stopSound() {
+        main.removeCallbacks(stopper);
+        if (playing != null) {
+            try { playing.stop(); } catch (Exception ignored) {}
+            playing = null;
+        }
     }
 
     static void vibrate(Context ctx) {
         try {
+            boolean ignore = ignoreProfile(ctx);
             android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
-            if (am != null && am.getRingerMode() == android.media.AudioManager.RINGER_MODE_SILENT) return;
+            if (!ignore && am != null && am.getRingerMode() == android.media.AudioManager.RINGER_MODE_SILENT) return;
             android.os.Vibrator v = (android.os.Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
             if (v == null || !v.hasVibrator()) return;
-            v.vibrate(android.os.VibrationEffect.createWaveform(new long[]{0, 400, 200, 400}, -1));
+            android.os.VibrationEffect fx = android.os.VibrationEffect.createWaveform(new long[]{0, 400, 200, 400}, -1);
+            if (ignore) v.vibrate(fx, new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).build());
+            else v.vibrate(fx);
         } catch (Exception ignored) {}
     }
 

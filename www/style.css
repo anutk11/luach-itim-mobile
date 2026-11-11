@@ -165,3 +165,5 @@ main{flex:1;min-height:0;overflow:hidden;display:flex;flex-direction:column}
 .gsel.w label{width:74px}
 .gsel .unit{color:var(--muted);font-size:13px;flex:none}
 .gsel .btn.pick{flex:none}
+
+.optrow .btn{flex:none}

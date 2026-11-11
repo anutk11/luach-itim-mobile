@@ -7,6 +7,13 @@ import android.content.Intent;
 public class ReminderReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
+        if (Reminders.ACTION_STOP.equals(intent.getAction())) {          // "השתק" / החלקת ההתראה
+            Reminders.stopSound();
+            int nid = intent.getIntExtra("nid", -1);
+            android.app.NotificationManager nm = (android.app.NotificationManager) context.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm != null && nid >= 0) nm.cancel(nid);
+            return;
+        }
         String t = intent.getStringExtra("t");
         String x = intent.getStringExtra("x");
         int id = intent.getIntExtra("id", 0);

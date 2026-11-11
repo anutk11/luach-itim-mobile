@@ -24,6 +24,41 @@ public class ReminderBridge {
         Reminders.notifyNow(act, 9999, title, text, mode);
     }
 
+    /** צליל התזכורות: {name, custom, ignore} */
+    @JavascriptInterface
+    public String getTone() {
+        return Reminders.toneInfo(act);
+    }
+
+    /** בחירה מצלילי הטלפון; התשובה חוזרת ב-window.__tone({...}) */
+    @JavascriptInterface
+    public void pickTone() {
+        act.runOnUiThread(act::pickTone);
+    }
+
+    /** בחירת קובץ שמע מהטלפון; התשובה חוזרת ב-window.__tone({...}) */
+    @JavascriptInterface
+    public void pickToneFile() {
+        act.runOnUiThread(act::pickToneFile);
+    }
+
+    @JavascriptInterface
+    public String resetTone() {
+        Reminders.setTone(act, null);
+        return Reminders.toneInfo(act);
+    }
+
+    /** true = הצליל לא מושפע ממצב שקט/רטט של הטלפון (מתנגן כמו שעון מעורר) */
+    @JavascriptInterface
+    public void setIgnoreProfile(boolean on) {
+        Reminders.setIgnoreProfile(act, on);
+    }
+
+    @JavascriptInterface
+    public void stopTest() {
+        Reminders.stopSound();
+    }
+
     /** צבע שורת הסטטוס/הניווט של המערכת בהתאם לערכת הנושא */
     @JavascriptInterface
     public void setBars(final String hex, final boolean darkIcons) {

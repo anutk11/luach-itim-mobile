@@ -21,7 +21,7 @@ import androidx.webkit.WebViewAssetLoader;
 
 /** מעטפת WebView: טוענת את האפליקציה מתיקיית assets, ופותחת את סייר הקבצים לייבוא נתונים. */
 public class MainActivity extends Activity {
-    private static final int REQ_FILE = 1001, REQ_CONTACT = 1002;
+    private static final int REQ_FILE = 1001, REQ_CONTACT = 1002, REQ_TONE = 1003, REQ_TONE_FILE = 1004;
     private static final int PERM_CALENDAR = 2003, PERM_CONTACTS = 2004;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
@@ -79,6 +79,22 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_TONE || requestCode == REQ_TONE_FILE) {
+            if (resultCode == RESULT_OK && data != null) {
+                Uri u;
+                if (requestCode == REQ_TONE) {
+                    u = data.getParcelableExtra(android.media.RingtoneManager.EXTRA_RINGTONE_PICKED_URI);
+                } else {
+                    u = data.getData();
+                    if (u != null) {
+                        try { getContentResolver().takePersistableUriPermission(u, Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (Exception ignored) {}
+                    }
+                }
+                if (requestCode == REQ_TONE || u != null) Reminders.setTone(this, u);
+            }
+            js("window.__tone&&window.__tone(" + Reminders.toneInfo(this) + ")");
+            return;
+        }
         if (requestCode == REQ_CONTACT) {
             if (resultCode == RESULT_OK && data != null && data.getData() != null) {
                 js("window.__contact&&window.__contact(" + ContactsHelper.describe(this, data.getData()) + ")");
@@ -151,6 +167,39 @@ public class MainActivity extends Activity {
         boolean ok = grantResults.length > 0;
         for (int r : grantResults) if (r != PackageManager.PERMISSION_GRANTED) ok = false;
         permResult(requestCode == PERM_CONTACTS ? "contacts" : "calendar", ok);
+    }
+
+    void pickTone() {
+        Intent i = new Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER);
+        i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_ALL);
+        i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "צליל לתזכורות");
+        i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_DEFAULT, true);
+        i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_DEFAULT_URI, android.provider.Settings.System.DEFAULT_NOTIFICATION_URI);
+        i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false);
+        Uri cur = Reminders.toneUri(this);
+        i.putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, cur != null ? cur : android.provider.Settings.System.DEFAULT_NOTIFICATION_URI);
+        try {
+            startActivityForResult(i, REQ_TONE);
+        } catch (Exception e) {
+            pickToneFile();                                   // אין בורר צלילים — בוחרים קובץ שמע
+        }
+    }
+
+    void pickToneFile() {
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("audio/*");
+        try {
+            startActivityForResult(i, REQ_TONE_FILE);
+        } catch (Exception e) {
+            js("window.__tone&&window.__tone(" + Reminders.toneInfo(this) + ")");
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        Reminders.stopSound();                                 // נכנסו לאפליקציה (למשל מלחיצה על ההתראה) — מפסיקים לצלצל
     }
 
     void pickContact() {

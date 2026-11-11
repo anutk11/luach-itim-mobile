@@ -692,6 +692,10 @@ function planReminders() {
 function openReminders() {
   const body = $('#sheetBody'), native = hasNative();
   body.onclick = null;
+  const toneNative = native && typeof window.Android.getTone === 'function';
+  let tone = {}; const readTone = () => { try { tone = JSON.parse(window.Android.getTone()) || {}; } catch (e) { tone = {}; } };
+  if (toneNative) readTone();
+  window.__tone = t => { tone = t || tone; if (!$('#sheet').hidden && $('#rClose')) draw(); toast('צליל התזכורות: ' + (tone.name || '')); };
   const draw = () => {
     const rows = S.rems.map((r, i) => {
       const when = r.once ? 'חד פעמית ' + r.once.split('-').reverse().join('/').slice(0, 5) : 'קבועה — בכל יום';
@@ -704,6 +708,10 @@ function openReminders() {
       <p class="hint">${native ? 'ההתראה תופיע בפלאפון לפני הזמן שבחרת, גם כשהאפליקציה סגורה.' : 'התראות בפועל פועלות רק באפליקציית האנדרואיד (כאן אפשר רק לנהל את הרשימה).'}</p>
       <div class="optrow"><div>בלי התראות בשבת וביום טוב<small>ההתראות נעצרות מהדלקת הנרות ועד צאת הכוכבים/השבת</small></div>
         <label class="sw"><input type="checkbox" id="oHoly" ${S.opts.skipHoly ? 'checked' : ''}><span></span></label></div>
+      ${toneNative ? `<div class="optrow"><div>צליל התזכורות<small id="tName">${esc(tone.name || '')}</small></div>
+        <button class="btn sm" id="tPick">צלילי הטלפון</button><button class="btn sm" id="tFile">קובץ</button>${tone.custom ? '<button class="btn sm icon" id="tReset" aria-label="חזרה לצליל הרגיל">↺</button>' : ''}</div>
+      <div class="optrow"><div>לצלצל גם כשהטלפון על שקט או רטט<small>הצליל לא מושפע מהפרופיל של הטלפון — מתנגן כמו שעון מעורר, בעוצמת השעון המעורר</small></div>
+        <label class="sw"><input type="checkbox" id="tIgn" ${tone.ignore ? 'checked' : ''}><span></span></label></div>` : ''}
       <div id="remList">${rows}</div>
       <h4 class="fh">תזכורת חדשה</h4>
       <div class="gsel"><label>זמן</label><select id="rLab">${SEQ.map(l => `<option ${l === 'שקיעת החמה' ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
@@ -717,6 +725,10 @@ function openReminders() {
     $('#rKind').onchange = e => { $('#rDateRow').hidden = e.target.value !== 'o'; };
     $('#rClose').onclick = closeSheet;
     $('#oHoly').onchange = async e => { S.opts.skipHoly = e.target.checked; await saveOpts(); info(); };
+    if ($('#tPick')) $('#tPick').onclick = () => window.Android.pickTone();
+    if ($('#tFile')) $('#tFile').onclick = () => window.Android.pickToneFile();
+    if ($('#tReset')) $('#tReset').onclick = () => { try { tone = JSON.parse(window.Android.resetTone()); } catch (e) {} draw(); toast('חזרה לצליל ההתראות של הטלפון'); };
+    if ($('#tIgn')) $('#tIgn').onchange = e => { window.Android.setIgnoreProfile(e.target.checked); tone.ignore = e.target.checked; };
     $('#rAdd').onclick = async () => {
       const r = { label: $('#rLab').value, before: Math.max(0, Math.min(240, +$('#rBef').value || 0)), note: $('#rNote').value.trim(), on: true, mode: $('#rMode').value };
       if ($('#rKind').value === 'o') { if (!$('#rDate').value) return; r.once = $('#rDate').value; }
