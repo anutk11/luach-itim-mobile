@@ -23,7 +23,9 @@ jobs:
         with:
           name: LuachItim-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      # מפרסמים רק מהענף הראשי — בנייה של ענף אחר (למשל Pull Request) לא דורסת את ה-APK שכולם מורידים
       - name: Publish APK (release + apk branch)
+        if: github.ref_name == github.event.repository.default_branch
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

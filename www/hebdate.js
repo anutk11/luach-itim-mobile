@@ -33,6 +33,8 @@ const Heb = (() => {
     for (const mm of order(hy)) { const n = monthLen(hy, mm); if (day < n) return { y: hy, m: mm, d: day + 1 }; day -= n; }
     throw new Error('overflow');
   };
+  // RD של תאריך עברי (יום שגדול מאורך החודש גולש ליום הראשון של החודש הבא)
+  const toRd = (y, m, d) => { let rd = newYear(y); for (const mm of order(y)) { if (mm === m) break; rd += monthLen(y, mm); } return rd + d - 1; };
   const ONES = ['', 'א','ב','ג','ד','ה','ו','ז','ח','ט'], TENS = ['', 'י','כ','ל','מ','נ','ס','ע','פ','צ'], HUND = ['', 'ק','ר','ש','ת'];
   const gematria = (n, quote = true) => {
     let s = ''; if (n >= 1000) n %= 1000;
@@ -44,5 +46,5 @@ const Heb = (() => {
     return s.length === 1 ? s + '׳' : s.slice(0, -1) + '״' + s.slice(-1);
   };
   const fmt = (y, m, d) => { const h = fromGreg(y, m, d); return { ...h, name: monthName(h.y, h.m), text: `${gematria(h.d)} ${monthName(h.y, h.m)} ${gematria(h.y % 1000)}` }; };
-  return { isLeap, newYear, monthLen, monthName, order, fromGreg, fmt, gematria, rdOf, dateOfRd };
+  return { isLeap, newYear, monthLen, monthName, order, fromGreg, fmt, gematria, rdOf, dateOfRd, toRd };
 })();

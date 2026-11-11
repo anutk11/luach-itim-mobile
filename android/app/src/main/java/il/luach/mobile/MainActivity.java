@@ -21,7 +21,8 @@ import androidx.webkit.WebViewAssetLoader;
 
 /** מעטפת WebView: טוענת את האפליקציה מתיקיית assets, ופותחת את סייר הקבצים לייבוא נתונים. */
 public class MainActivity extends Activity {
-    private static final int REQ_FILE = 1001;
+    private static final int REQ_FILE = 1001, REQ_CONTACT = 1002;
+    private static final int PERM_CALENDAR = 2003, PERM_CONTACTS = 2004;
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
 
@@ -71,12 +72,19 @@ public class MainActivity extends Activity {
         });
 
         web.addJavascriptInterface(new ReminderBridge(this), "Android");
+        web.addJavascriptInterface(new CalendarBridge(this), "AndroidCal");
         web.loadUrl("https://appassets.androidplatform.net/index.html");
     }
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_CONTACT) {
+            if (resultCode == RESULT_OK && data != null && data.getData() != null) {
+                js("window.__contact&&window.__contact(" + ContactsHelper.describe(this, data.getData()) + ")");
+            }
+            return;
+        }
         if (requestCode != REQ_FILE || filePathCallback == null) return;
         Uri[] result = null;
         if (resultCode == RESULT_OK && data != null && data.getData() != null) {
@@ -106,6 +114,50 @@ public class MainActivity extends Activity {
     void askNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 2002);
+        }
+    }
+
+    /* ===== יומן ואנשי קשר ===== */
+    void js(final String code) {
+        runOnUiThread(() -> { if (web != null) web.evaluateJavascript(code, null); });
+    }
+
+    private static String[] permsOf(String kind) {
+        return "contacts".equals(kind)
+                ? new String[]{Manifest.permission.READ_CONTACTS, Manifest.permission.WRITE_CONTACTS}
+                : new String[]{Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR};
+    }
+
+    boolean hasPerm(String kind) {
+        for (String p : permsOf(kind)) {
+            if (checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
+        }
+        return true;
+    }
+
+    void askPerm(String kind) {
+        if (hasPerm(kind)) { permResult(kind, true); return; }
+        requestPermissions(permsOf(kind), "contacts".equals(kind) ? PERM_CONTACTS : PERM_CALENDAR);
+    }
+
+    private void permResult(String kind, boolean ok) {
+        js("window.__perm&&window.__perm('" + kind + "'," + ok + ")");
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode != PERM_CALENDAR && requestCode != PERM_CONTACTS) return;
+        boolean ok = grantResults.length > 0;
+        for (int r : grantResults) if (r != PackageManager.PERMISSION_GRANTED) ok = false;
+        permResult(requestCode == PERM_CONTACTS ? "contacts" : "calendar", ok);
+    }
+
+    void pickContact() {
+        try {
+            startActivityForResult(new Intent(Intent.ACTION_PICK, android.provider.ContactsContract.Contacts.CONTENT_URI), REQ_CONTACT);
+        } catch (Exception e) {
+            js("window.__contact&&window.__contact(null)");
         }
     }
 
