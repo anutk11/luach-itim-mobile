@@ -23,15 +23,42 @@ final class ContactsHelper {
         JSONObject o = new JSONObject();
         try {
             ContentResolver cr = c.getContentResolver();
-            long id = -1;
-            try (Cursor cur = cr.query(uri, new String[]{ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME}, null, null, null)) {
-                if (cur != null && cur.moveToFirst()) {
-                    id = cur.getLong(0);
-                    o.put("name", cur.getString(1) == null ? "" : cur.getString(1));
-                }
-            }
             o.put("uri", uri.toString());
+            long id = -1;
+            String name = null;
+            // 1) ישירות מהכתובת שהבורר החזיר (עובד ברוב הטלפונים גם בלי הרשאה)
+            try (Cursor cur = cr.query(uri, null, null, null, null)) {
+                if (cur != null && cur.moveToFirst()) {
+                    int ci = cur.getColumnIndex(ContactsContract.Contacts._ID);
+                    int ni = cur.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME);
+                    if (ni < 0) ni = cur.getColumnIndex(ContactsContract.Contacts.DISPLAY_NAME_PRIMARY);
+                    if (ci >= 0) id = cur.getLong(ci);
+                    if (ni >= 0) name = cur.getString(ni);
+                }
+            } catch (Exception ignored) {}
+            // 2) לפי המזהה שבכתובת (צריך הרשאת אנשי קשר — בשיאומי זה המקרה הרגיל)
+            if (id < 0) {
+                try { id = Long.parseLong(uri.getLastPathSegment()); } catch (Exception ignored) {}
+            }
+            if (name == null && id >= 0) {
+                try (Cursor cur = cr.query(ContactsContract.Contacts.CONTENT_URI, new String[]{ContactsContract.Contacts.DISPLAY_NAME},
+                        ContactsContract.Contacts._ID + "=?", new String[]{String.valueOf(id)}, null)) {
+                    if (cur != null && cur.moveToFirst()) name = cur.getString(0);
+                } catch (Exception ignored) {}
+            }
+            if (name == null) {                                   // כתובת מסוג lookup
+                try {
+                    Uri cu = ContactsContract.Contacts.lookupContact(cr, uri);
+                    if (cu != null) {
+                        try (Cursor cur = cr.query(cu, new String[]{ContactsContract.Contacts._ID, ContactsContract.Contacts.DISPLAY_NAME}, null, null, null)) {
+                            if (cur != null && cur.moveToFirst()) { id = cur.getLong(0); name = cur.getString(1); o.put("uri", cu.toString()); }
+                        }
+                    }
+                } catch (Exception ignored) {}
+            }
+            o.put("name", name == null ? "" : name);
             if (id >= 0) {
+                o.put("id", id);
                 try (Cursor cur = cr.query(Data.CONTENT_URI, new String[]{Event.START_DATE},
                         Data.CONTACT_ID + "=? AND " + Data.MIMETYPE + "=? AND " + Event.TYPE + "=" + Event.TYPE_BIRTHDAY,
                         new String[]{String.valueOf(id), Event.CONTENT_ITEM_TYPE}, null)) {
@@ -48,6 +75,9 @@ final class ContactsHelper {
             long contactId = -1;
             try (Cursor cur = cr.query(Uri.parse(contactUri), new String[]{ContactsContract.Contacts._ID}, null, null, null)) {
                 if (cur != null && cur.moveToFirst()) contactId = cur.getLong(0);
+            } catch (Exception ignored) {}
+            if (contactId < 0) {
+                try { contactId = Long.parseLong(Uri.parse(contactUri).getLastPathSegment()); } catch (Exception ignored) {}
             }
             if (contactId < 0) return "notfound";
 

@@ -85,12 +85,15 @@ const Ev = (() => {
         $('#eG').onchange = calc; $('#eNight').onchange = calc;
         if ($('#ePick')) $('#ePick').onclick = () => {
           window.__contact = c => {
-            if (!c || !c.name || !$('#eName')) return;
+            if (!$('#eName')) return;
+            if (!c) return;                                   // בוטל
+            if (!c.name) { toast('לא הצלחתי לקרוא את איש הקשר — צריך לאשר לאפליקציה גישה לאנשי הקשר', 4500); return; }
             $('#eName').value = c.name; ev.contact = { name: c.name, uri: c.uri };
             $('#eCRow').hidden = false; $('#eCName').textContent = c.name; $('#eToC').checked = true;
             if (/^\d{4}-\d{2}-\d{2}$/.test(c.bday || '')) { $('#eG').value = c.bday; calc(); toast('התאריך העברי חושב מיום ההולדת הלועזי של איש הקשר'); }
           };
-          try { native().pickContact(); } catch (e) { toast('לא ניתן לפתוח את אנשי הקשר'); }
+          // קודם הרשאה לאנשי הקשר (בשיאומי בלעדיה אי אפשר לקרוא את השם), ואז הבורר — גם אם לא אושרה, מנסים
+          withPerm('contacts', () => { try { native().pickContact(); } catch (e) { toast('לא ניתן לפתוח את אנשי הקשר'); } });
         };
       },
       read(ev) {
