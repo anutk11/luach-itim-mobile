@@ -11,7 +11,9 @@ public class ReminderReceiver extends BroadcastReceiver {
         String x = intent.getStringExtra("x");
         int id = intent.getIntExtra("id", 0);
         String m = intent.getStringExtra("m");
+        final PendingResult pr = goAsync();    // משאירים את התהליך חי כמה שניות, כדי שהצליל יספיק להתנגן
         Reminders.notifyNow(context, 1000 + id, t == null ? "תזכורת" : t, x == null ? "" : x, m);
         Reminders.schedule(context);          // משלים את ההתראות הקרובות — כך הן ממשיכות שנה שלמה בלי לפתוח את האפליקציה
+        new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(pr::finish, 6000);
     }
 }

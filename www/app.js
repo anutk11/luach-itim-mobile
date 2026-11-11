@@ -371,49 +371,87 @@ function openGoto() {
   const c = S.cal, lo = parseIso(c.weeks[0].start), hi = parseIso(c.weeks[c.weeks.length - 1].end);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   let sel = today >= lo && today <= hi ? today : addDays(weekStart(c.weeks[S.week]), S.day);
-  let view = new Date(sel.getFullYear(), sel.getMonth(), 1);
+  // ברירת מחדל: לוח לפי חודש עברי; אפשר לעבור ללועזי (נשמר)
+  let heb = lsGet('gotoMode', 'heb') !== 'greg';
+  const hebOf = d => Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  const dateOfRd = rd => { const [y, m, d] = Heb.dateOfRd(rd); return new Date(y, m - 1, d); };
+  let gView, hView;                                        // gView = 1 בחודש הלועזי; hView = {y, m} של החודש העברי
+  const setView = d => { gView = new Date(d.getFullYear(), d.getMonth(), 1); const h = hebOf(d); hView = { y: h.y, m: h.m }; };
+  const shiftHeb = n => {
+    let { y, m } = hView, ord = Heb.order(y), i = ord.indexOf(m) + n;
+    if (i < 0) { y--; ord = Heb.order(y); i = ord.length - 1; } else if (i >= ord.length) { y++; ord = Heb.order(y); i = 0; }
+    hView = { y, m: ord[i] };
+  };
+  setView(sel);
   const clamp = d => d < lo ? lo : d > hi ? hi : d;
   const body = $('#sheetBody');
   body.innerHTML = `<h3>דלג לתאריך</h3>
-  <div class="gsel"><label>לועזי</label><select id="gM"></select><input id="gY" type="number" min="1900" max="2200"></div>
   <div class="gsel"><label>עברי</label><select id="hM"></select><input id="hY" type="number" min="5600" max="6000"></div>
+  <div class="gsel"><label>לועזי</label><select id="gM"></select><input id="gY" type="number" min="1900" max="2200"></div>
   <div class="gnav"><button id="gPrev">→ חודש קודם</button><button id="gToday">היום</button><button id="gNext">חודש הבא ←</button></div>
+  <div class="gnav"><button id="gMode"></button></div>
   <div class="gtitle" id="gT"></div><div class="cal" id="gCal"></div><div class="ginfo" id="gI"></div>
   <div class="gact"><button class="btn" id="gCancel">ביטול</button><button class="btn go" id="gGo">דלג לתאריך</button></div>`;
   $('#sheet').hidden = false;
   const gM = $('#gM'), gY = $('#gY'), hM = $('#hM'), hY = $('#hY');
   gM.innerHTML = GREG.slice(1).map((m, i) => `<option value="${i}">${m}</option>`).join('');
   let busy = false;
+  const cell = (dt, big, small) => {
+    const cls = (dt.getTime() === sel.getTime() ? 'sel ' : '') + (dt.getTime() === today.getTime() ? 'today' : '');
+    return `<button class="${cls}" data-t="${dt.getTime()}" ${dt < lo || dt > hi ? 'disabled' : ''}>${big}<small>${small}</small></button>`;
+  };
   function draw() {
     busy = true;
-    gM.value = view.getMonth(); gY.value = view.getFullYear();
-    const mid = Heb.fmt(view.getFullYear(), view.getMonth() + 1, 15);
-    hY.value = mid.y; hM.innerHTML = Heb.order(mid.y).map(m => `<option value="${m}">${Heb.monthName(mid.y, m)}</option>`).join(''); hM.value = mid.m;
+    let first, last;
+    if (heb) {
+      const rd = Heb.toRd(hView.y, hView.m, 1), len = Heb.monthLen(hView.y, hView.m);
+      first = dateOfRd(rd); last = dateOfRd(rd + len - 1);
+      const mid = dateOfRd(rd + 14); gM.value = mid.getMonth(); gY.value = mid.getFullYear();
+      hY.value = hView.y; hM.innerHTML = Heb.order(hView.y).map(m => `<option value="${m}">${Heb.monthName(hView.y, m)}</option>`).join(''); hM.value = hView.m;
+      const gr = first.getMonth() === last.getMonth() ? `${GREG[first.getMonth() + 1]} ${first.getFullYear()}` :
+        `${GREG[first.getMonth() + 1]}${first.getFullYear() !== last.getFullYear() ? ' ' + first.getFullYear() : ''} – ${GREG[last.getMonth() + 1]} ${last.getFullYear()}`;
+      $('#gT').textContent = `${Heb.monthName(hView.y, hView.m)} ${Heb.gematria(hView.y % 1000)} · ${gr}`;
+    } else {
+      first = gView; last = new Date(gView.getFullYear(), gView.getMonth() + 1, 0);
+      gM.value = gView.getMonth(); gY.value = gView.getFullYear();
+      const mid = hebOf(new Date(gView.getFullYear(), gView.getMonth(), 15));
+      hY.value = mid.y; hM.innerHTML = Heb.order(mid.y).map(m => `<option value="${m}">${Heb.monthName(mid.y, m)}</option>`).join(''); hM.value = mid.m;
+      const ha = hebOf(first), hb = hebOf(last);
+      $('#gT').textContent = `${GREG[first.getMonth() + 1]} ${first.getFullYear()} · ${ha.m === hb.m ? Heb.monthName(ha.y, ha.m) : Heb.monthName(ha.y, ha.m) + ' – ' + Heb.monthName(hb.y, hb.m)} ${Heb.gematria(hb.y % 1000)}`;
+    }
     busy = false;
-    const first = view, last = new Date(view.getFullYear(), view.getMonth() + 1, 0);
-    const ha = Heb.fmt(first.getFullYear(), first.getMonth() + 1, 1), hb = Heb.fmt(last.getFullYear(), last.getMonth() + 1, last.getDate());
-    $('#gT').textContent = `${GREG[first.getMonth() + 1]} ${first.getFullYear()} · ${ha.m === hb.m ? ha.name : ha.name + ' – ' + hb.name} ${Heb.gematria(hb.y % 1000)}`;
+    $('#gMode').textContent = heb ? 'הצג לפי חודש לועזי' : 'הצג לפי חודש עברי';
     let h = DAY_LET.map((n, i) => `<div class="dn">${i === 6 ? 'שבת' : n}</div>`).join('');
     h += '<div></div>'.repeat(first.getDay());
-    for (let d = 1; d <= last.getDate(); d++) {
-      const dt = new Date(first.getFullYear(), first.getMonth(), d), hd = Heb.fmt(dt.getFullYear(), dt.getMonth() + 1, d);
-      const cls = (dt.getTime() === sel.getTime() ? 'sel ' : '') + (dt.getTime() === today.getTime() ? 'today' : '');
-      h += `<button class="${cls}" data-t="${dt.getTime()}" ${dt < lo || dt > hi ? 'disabled' : ''}>${d}<small>${Heb.gematria(hd.d, false)}</small></button>`;
+    for (let dt = first, i = 1; dt <= last; dt = addDays(dt, 1), i++) {
+      if (heb) {
+        const gd = dt.getDate(), small = (i === 1 || gd === 1) ? `${gd}/${dt.getMonth() + 1}` : gd;
+        h += cell(dt, Heb.gematria(i, false), small);
+      } else {
+        const hd = hebOf(dt);
+        h += cell(dt, dt.getDate(), Heb.gematria(hd.d, false));
+      }
     }
     $('#gCal').innerHTML = h;
-    const hs = Heb.fmt(sel.getFullYear(), sel.getMonth() + 1, sel.getDate());
-    $('#gI').textContent = `נבחר: יום ${DAY_NAMES[sel.getDay()]}, ${sel.getDate()} ${GREG[sel.getMonth() + 1]} ${sel.getFullYear()} | ${hs.text}`;
+    const hs = hebOf(sel);
+    $('#gI').textContent = `נבחר: יום ${DAY_NAMES[sel.getDay()]}, ${Heb.gematria(hs.d)} ${Heb.monthName(hs.y, hs.m)} ${Heb.gematria(hs.y % 1000)} | ${sel.getDate()} ${GREG[sel.getMonth() + 1]} ${sel.getFullYear()}`;
   }
-  gM.onchange = gY.onchange = () => { if (busy) return; const y = +gY.value; if (y >= 1900 && y <= 2200) { view = new Date(y, +gM.value, 1); draw(); } };
+  gM.onchange = gY.onchange = () => {
+    if (busy) return; const y = +gY.value; if (y < 1900 || y > 2200) return;
+    const d = new Date(y, +gM.value, 1);
+    if (heb) setView(new Date(y, +gM.value, 15)); else gView = d;
+    draw();
+  };
   hM.onchange = hY.onchange = () => {
     if (busy) return; const y = +hY.value; if (y < 5600 || y > 6000) return;
-    let m = +hM.value; const ord = Heb.order(y); if (!ord.includes(m)) m = ord[0];
-    let rd = Heb.newYear(y); for (const mm of ord) { if (mm === m) break; rd += Heb.monthLen(y, mm); }
-    const [gy, gm] = Heb.dateOfRd(rd); view = new Date(gy, gm - 1, 1); draw();
+    let m = +hM.value; const ord = Heb.order(y); if (!ord.includes(m)) m = m === 13 ? 12 : ord[0];
+    if (heb) hView = { y, m }; else { const d = dateOfRd(Heb.toRd(y, m, 1)); gView = new Date(d.getFullYear(), d.getMonth(), 1); }
+    draw();
   };
-  $('#gPrev').onclick = () => { view = new Date(view.getFullYear(), view.getMonth() - 1, 1); draw(); };
-  $('#gNext').onclick = () => { view = new Date(view.getFullYear(), view.getMonth() + 1, 1); draw(); };
-  $('#gToday').onclick = () => { sel = clamp(today); view = new Date(sel.getFullYear(), sel.getMonth(), 1); draw(); };
+  $('#gPrev').onclick = () => { if (heb) shiftHeb(-1); else gView = new Date(gView.getFullYear(), gView.getMonth() - 1, 1); draw(); };
+  $('#gNext').onclick = () => { if (heb) shiftHeb(1); else gView = new Date(gView.getFullYear(), gView.getMonth() + 1, 1); draw(); };
+  $('#gToday').onclick = () => { sel = clamp(today); setView(sel); draw(); };
+  $('#gMode').onclick = () => { heb = !heb; lsSet('gotoMode', heb ? 'heb' : 'greg'); setView(sel); draw(); };
   $('#gCal').onclick = e => { const b = e.target.closest('button[data-t]'); if (b) { sel = new Date(+b.dataset.t); draw(); } };
   $('#gCancel').onclick = closeSheet;
   $('#gGo').onclick = () => {

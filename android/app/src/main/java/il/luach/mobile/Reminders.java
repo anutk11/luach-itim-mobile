@@ -21,10 +21,7 @@ public final class Reminders {
     static final String CHANNEL = "reminders";
     /** מצבי התראה: sound=צליל, vibrate=רטט, both=צליל ורטט, silent=שקטה (מופיעה בלי צליל ובלי רטט) */
     static String channelFor(String mode) {
-        if ("vibrate".equals(mode)) return "rem_vibrate";
-        if ("sound".equals(mode)) return "rem_sound";
-        if ("silent".equals(mode)) return "rem_silent";
-        return "rem_both";
+        return "silent".equals(mode) ? "rem2_silent" : "rem2_alert";
     }
     static final String ACTION = "il.luach.mobile.REMIND";
     private static final String PREFS = "reminders";
@@ -109,30 +106,54 @@ public final class Reminders {
         try {
             nm.notify(id, b.build());
         } catch (SecurityException ignored) {}   // אין הרשאת התראות
+        if (Build.VERSION.SDK_INT >= 26) {
+            if (snd) playSound(ctx);
+            if (vib) vibrate(ctx);
+        }
+    }
+
+    /** הצליל מנוגן ישירות (צליל ההתראות של הטלפון, בעוצמת ההתראות) ולא דרך הערוץ —
+     *  כך הוא עובד גם בשיאומי, שמכבה את הצליל של ערוצי התראות חדשים. במצב שקט/רטט של הטלפון לא מנגנים. */
+    private static android.media.Ringtone playing;      // הפניה חיה כדי שהצליל לא ייעצר באמצע
+
+    static void playSound(Context ctx) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() != android.media.AudioManager.RINGER_MODE_NORMAL) return;
+            android.net.Uri uri = android.media.RingtoneManager.getActualDefaultRingtoneUri(ctx, android.media.RingtoneManager.TYPE_NOTIFICATION);
+            if (uri == null) uri = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
+            android.media.Ringtone r = android.media.RingtoneManager.getRingtone(ctx.getApplicationContext(), uri);
+            if (r == null) return;
+            r.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            if (playing != null) { try { playing.stop(); } catch (Exception ignored) {} }
+            playing = r;
+            r.play();
+        } catch (Exception ignored) {}
+    }
+
+    static void vibrate(Context ctx) {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
+            if (am != null && am.getRingerMode() == android.media.AudioManager.RINGER_MODE_SILENT) return;
+            android.os.Vibrator v = (android.os.Vibrator) ctx.getSystemService(Context.VIBRATOR_SERVICE);
+            if (v == null || !v.hasVibrator()) return;
+            v.vibrate(android.os.VibrationEffect.createWaveform(new long[]{0, 400, 200, 400}, -1));
+        } catch (Exception ignored) {}
     }
 
     private static void ensureChannels(NotificationManager nm) {
         if (Build.VERSION.SDK_INT < 26) return;
-        long[] pattern = new long[]{0, 400, 200, 400};
-        android.net.Uri snd = android.provider.Settings.System.DEFAULT_NOTIFICATION_URI;
-        android.media.AudioAttributes aa = new android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION).build();
-
-        NotificationChannel both = new NotificationChannel("rem_both", "תזכורות — צליל ורטט", NotificationManager.IMPORTANCE_HIGH);
-        both.setSound(snd, aa); both.enableVibration(true); both.setVibrationPattern(pattern);
-
-        NotificationChannel sound = new NotificationChannel("rem_sound", "תזכורות — צליל", NotificationManager.IMPORTANCE_HIGH);
-        sound.setSound(snd, aa); sound.enableVibration(false);
-
-        NotificationChannel vibrate = new NotificationChannel("rem_vibrate", "תזכורות — רטט בלבד", NotificationManager.IMPORTANCE_HIGH);
-        vibrate.setSound(null, null); vibrate.enableVibration(true); vibrate.setVibrationPattern(pattern);
-
-        NotificationChannel silent = new NotificationChannel("rem_silent", "תזכורות — שקטות", NotificationManager.IMPORTANCE_LOW);
+        // הערוצים הישנים (עם צליל בתוך הערוץ) — נמחקים כדי שלא יופיעו כפולים בהגדרות
+        for (String old : new String[]{"rem_both", "rem_sound", "rem_vibrate", "rem_silent"}) {
+            try { nm.deleteNotificationChannel(old); } catch (Exception ignored) {}
+        }
+        NotificationChannel alert = new NotificationChannel("rem2_alert", "תזכורות", NotificationManager.IMPORTANCE_HIGH);
+        alert.setSound(null, null); alert.enableVibration(false);         // הצליל והרטט מנוגנים מהאפליקציה
+        NotificationChannel silent = new NotificationChannel("rem2_silent", "תזכורות שקטות", NotificationManager.IMPORTANCE_LOW);
         silent.setSound(null, null); silent.enableVibration(false);
-
-        nm.createNotificationChannel(both);
-        nm.createNotificationChannel(sound);
-        nm.createNotificationChannel(vibrate);
+        nm.createNotificationChannel(alert);
         nm.createNotificationChannel(silent);
     }
 }
