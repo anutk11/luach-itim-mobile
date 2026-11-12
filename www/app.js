@@ -61,7 +61,7 @@ const DAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמיש
 const DAY_LET = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'];
 const GREG = ['', 'ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
 const KEY_TIMES = ['הנץ החמה הנראה', 'שקיעת החמה', 'הדלקת נרות', 'צאת שבת'];
-const S = { tileItems: ['הנץ החמה הנראה', 'סוף זמן ק"ש (מג"א)', 'סוף זמן ק"ש (גר"א)', 'סוף זמן תפילה (גר"א)', 'חצות יום ולילה', 'מנחה גדולה', 'הדלקת נרות', 'שקיעת החמה', 'צאת הכוכבים'], notes: {}, events: [], gsync: { calId: '', cats: {} }, rems: [], opts: { skipHoly: true }, cal: null, week: 0, day: 0, tab: 'vDay', zoom: 1, spread: null, hl: null, urls: [], pageReq: 0 };
+const S = { tileItems: ['הנץ החמה הנראה', 'סוף זמן ק"ש (מג"א)', 'סוף זמן ק"ש (גר"א)', 'סוף זמן תפילה (גר"א)', 'חצות יום ולילה', 'מנחה גדולה', 'הדלקת נרות', 'שקיעת החמה', 'צאת הכוכבים'], notes: {}, events: [], gsync: { calId: '', cats: {} }, rems: [], opts: { skipHoly: true }, dayTimes: { order: [], hidden: [] }, mon: null, monSel: null, cal: null, week: 0, day: 0, tab: 'vDay', zoom: 1, spread: null, hl: null, urls: [], pageReq: 0 };
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -97,7 +97,7 @@ function showShell() {
   const has = !!S.cal;
   $('#empty').hidden = has; $('#app').hidden = !has; $('#tabs').hidden = !has;
   $$('.nav,.nav2').forEach(e => e.hidden = !has);
-  $('#btnSearch').hidden = !has;
+  $('#btnSearch').hidden = !has; $('#btnSet').hidden = !has;
   if (!has) { $('#title').textContent = 'לוח עיתים לבינה'; $('#searchRow').hidden = true; }
 }
 function goto(week, day, tab) {
@@ -113,6 +113,10 @@ function setTab(t, silent) {
   S.tab = t;
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $$('.view').forEach(v => v.hidden = v.id !== t);
+  if (S.cal) {                                                   // בחודש ובהגדרות אין צורך בבורר השבועות
+    $$('.nav').forEach(e => e.hidden = t === 'vMonth' || t === 'vSettings');
+    $$('.nav2').forEach(e => e.hidden = t === 'vSettings');
+  }
   if (!silent) render();
 }
 
@@ -121,6 +125,8 @@ function render() {
   if (!S.cal) return;
   if (S.tab === 'vDay') { renderDay(); renderNotes(); }
   else if (S.tab === 'vPages') renderPages();
+  else if (S.tab === 'vMonth') renderMonth();
+  else if (S.tab === 'vSettings') renderSettings();
 }
 function dayDate(w, di) { return addDays(weekStart(w), di); }
 function chipsHtml() {
@@ -144,8 +150,10 @@ function renderDay() {
   $('#daySub').textContent = `${d.getDate()} ${GREG[d.getMonth() + 1]} ${d.getFullYear()} · ${weekLabel(w)} · ${c.name} · עמודים ${w.pr}–${w.pl} בלוח המקורי`;
   const row = c.dayMap[S.week + ':' + S.day];
   let times = []; try { times = row && row[2] ? JSON.parse(row[2]) : []; } catch (e) {}
+  const allTimes = times.length; times = applyTimesPref(times);
+  $('#dayBanners').innerHTML = dayBanners(iso(d)).map(b => `<span class="mb" style="background:${b.color}">${esc(b.t)}</span>`).join('');
   $('#timesGrid').innerHTML = times.map(([l, v]) => `<div class="tc ${KEY_TIMES.includes(l) ? 'key' : ''}"><small>${esc(l)}</small><span>${esc(v)}</span></div>`).join('') ||
-    '<div class="muted" style="grid-column:1/-1">אין נתונים בלוח זה</div>';
+    `<div class="muted" style="grid-column:1/-1">${allTimes ? 'כל הזמנים מוסתרים — אפשר לבחור זמנים בהגדרות ⚙' : 'אין נתונים בלוח זה'}</div>`;
   const info = [];
   info.push(['לימוד יומי', row && row[3] ? row[3].split(' | ').map(esc).join('<br>') : 'אין נתונים בלוח זה']);
   info.push(['תאריכי פטירה ודברי ימי עם ישראל', row && row[5] ? esc(row[5]).replace(/\n/g, '<br>') : '']);
@@ -457,7 +465,9 @@ function openGoto() {
   $('#gGo').onclick = () => {
     closeSheet();
     const t = iso(sel); let i = c.weeks.findIndex(w => w.start <= t && t <= w.end); if (i < 0) i = 0;
-    S.hl = null; goto(i, sel.getDay());
+    S.hl = null;
+    if (S.tab === 'vMonth') { setMonthTo(sel); S.week = i; S.day = sel.getDay(); renderMonth(); return; }
+    goto(i, sel.getDay());
     if (S.tab === 'vPages') render();
   };
   draw();
@@ -512,7 +522,7 @@ async function openMenu() {
   body.onclick = null;
   body.innerHTML = `<h3>לוחות</h3>
   ${S.cal ? '<button class="mitem" id="mRem">🔔 תזכורות…</button><button class="mitem" id="mTile">⏱ זמנים באריח ובחלון הקופץ…</button>' : ''}
-  ${S.cal ? '<button class="mitem" id="mEv">📌 אירועים וימי הולדת…</button><button class="mitem" id="mSync">📅 שיתוף עם יומן גוגל…</button>' : ''}
+  ${S.cal ? '<button class="mitem" id="mEv">📌 אירועים וימי הולדת…</button><button class="mitem" id="mSet">⚙ הגדרות (דף פתיחה, זמנים, גוגל)…</button>' : ''}
   <button class="mitem" data-import>ייבוא נתונים ממחשב…</button>
   ${cals.length > 1 ? '<button class="mitem" id="mCals">החלף לוח…</button>' : ''}
   ${S.cal ? '<button class="mitem danger" id="mDel">מחק את הלוח הנוכחי</button>' : ''}
@@ -522,10 +532,10 @@ async function openMenu() {
   if ($('#mRem')) $('#mRem').onclick = openReminders;
   if ($('#mTile')) $('#mTile').onclick = openTileItems;
   if ($('#mEv')) $('#mEv').onclick = () => Ev.openList();
-  if ($('#mSync')) $('#mSync').onclick = () => Ev.openSync();
+  if ($('#mSet')) $('#mSet').onclick = () => { closeSheet(); S.setBack = S.tab === 'vSettings' ? S.setBack : S.tab; setTab('vSettings'); };
   if ($('#mCals')) $('#mCals').onclick = () => {
     body.innerHTML = '<h3>בחר לוח</h3>' + cals.map(c => `<button class="mitem" data-c="${esc(c.id)}">${esc(c.name)} <small>(${esc(c.created || '')})</small></button>`).join('');
-    body.onclick = async e => { const b = e.target.closest('[data-c]'); if (!b) return; closeSheet(); body.onclick = null; await openCal(b.dataset.c); showShell(); const p = todayPos(); goto(p[0], p[1], 'vDay'); planReminders(); syncTile(); };
+    body.onclick = async e => { const b = e.target.closest('[data-c]'); if (!b) return; closeSheet(); body.onclick = null; await openCal(b.dataset.c); showShell(); const p = todayPos(); goto(p[0], p[1], startTab()); planReminders(); syncTile(); };
   };
   if ($('#mDel')) $('#mDel').onclick = () => {                  // אישור בתוך הדף (ב-WebView אין confirm)
     body.innerHTML = `<h3>למחוק את "${esc(S.cal.name)}"?</h3><p>הלוח יימחק מהפלאפון בלבד. אפשר לייבא אותו שוב מהקובץ.</p>
@@ -534,7 +544,7 @@ async function openMenu() {
   };
   async function doDelete() {
     await DB.remove(S.cal.id); closeSheet(); S.cal = null;
-    const rest = await DB.list(); if (rest.length) { await openCal(rest[0].id); showShell(); const p = todayPos(); goto(p[0], p[1], 'vDay'); } else showShell();
+    const rest = await DB.list(); if (rest.length) { await openCal(rest[0].id); showShell(); const p = todayPos(); goto(p[0], p[1], startTab()); } else showShell();
   }
 }
 
@@ -567,7 +577,7 @@ async function importPack(file) {
   const cal = { id, name: m.name, hebrew_year: m.hebrew_year, created: m.created, weeks: m.weeks, page_sizes: m.page_sizes, geo: m.geo || {}, in_israel: m.in_israel == null ? 1 : m.in_israel, data, words };
   await DB.save(cal, pages, (a, b) => toast(`שומר… ${a}/${b}`, 0));
   await openCal(id); showShell(); planReminders(); syncTile();
-  const p = todayPos(); goto(p[0], p[1], 'vDay');
+  const p = todayPos(); goto(p[0], p[1], startTab());
   toast(`הלוח "${m.name}" יובא בהצלחה`, 3500);
 }
 
@@ -757,12 +767,17 @@ $('#btnAccent').onclick = openAccent;
 $('#btnTheme').onclick = () => { lsSet('theme2', themeName() === 'dark' ? 'light' : 'dark'); applyTheme(); };
 $('#btnSearch').onclick = () => { if ($('#searchRow').hidden) openSearch(); else closeSearch(); };
 $('#btnGoto').onclick = openGoto;
-$('#btnToday').onclick = () => { const p = todayPos(); S.hl = null; closeSearch(); goto(p[0], p[1]); };
+$('#btnToday').onclick = () => {
+  const p = todayPos(); S.hl = null; closeSearch();
+  if (S.tab === 'vMonth') { const t = new Date(); t.setHours(0, 0, 0, 0); setMonthTo(t); S.week = p[0]; S.day = p[1]; renderMonth(); return; }
+  goto(p[0], p[1]);
+};
+$('#btnSet').onclick = () => { closeSearch(true); if (S.tab === 'vSettings') leaveTab(S.setBack || startTab()); else { S.setBack = S.tab === 'vSearch' ? (S.prevTab || startTab()) : S.tab; setTab('vSettings'); } };
 $('#btnPrev').onclick = () => { closeSearch(true); if (S.tab === 'vSearch') setTab(S.prevTab || 'vDay', true); goto(S.week - 1, null); };
 $('#btnNext').onclick = () => { closeSearch(true); if (S.tab === 'vSearch') setTab(S.prevTab || 'vDay', true); goto(S.week + 1, null); };
 $('#weekSel').onchange = e => { S.hl = null; if (S.tab === 'vSearch') setTab(S.prevTab || 'vDay', true); goto(+e.target.value, null); };
 for (const id of ['#dayChips', '#pagesDays']) $(id).addEventListener('click', e => { const b = e.target.closest('button[data-d]'); if (b) selectDay(+b.dataset.d); });
-$$('#tabs button').forEach(b => b.onclick = () => { if (S.tab === 'vSearch') closeSearch(); S.hl = b.dataset.tab === 'vPages' ? S.hl : null; setTab(b.dataset.tab); });
+$$('#tabs button').forEach(b => b.onclick = () => { if (S.tab === 'vSearch') closeSearch(); S.hl = b.dataset.tab === 'vPages' ? S.hl : null; leaveTab(b.dataset.tab); });
 $('#zIn').onclick = () => setZoom(S.zoom * 1.25);
 $('#zOut').onclick = () => setZoom(S.zoom / 1.25);
 $('#zFit').onclick = () => { S.zoom = 1; applyZoom(); };
@@ -780,9 +795,191 @@ window.addEventListener('resize', () => { if (S.tab === 'vPages') applyZoom(); }
 window.__back = () => {                                 // כפתור "חזור" של אנדרואיד
   if (!$('#sheet').hidden) { closeSheet(); return true; }
   if (!$('#searchRow').hidden) { closeSearch(); return true; }
-  if (S.cal && S.tab !== 'vDay') { setTab('vDay'); return true; }
+  if (S.cal && S.tab === 'vSettings') { leaveTab(S.setBack || startTab()); return true; }
+  if (S.cal && S.tab !== startTab()) { leaveTab(startTab()); return true; }
   return false;
 };
+
+/* ===== מעבר בין דפים (שומר על אותו תאריך בחודש וביום) ===== */
+const TABS = { vMonth: 'חודש', vDay: 'יום', vPages: 'הלוח המקורי' };
+const startTab = () => TABS[lsGet('startTab', '')] ? lsGet('startTab', '') : 'vMonth';
+function leaveTab(t) {
+  if (!S.cal) return;
+  if (S.tab === 'vMonth' && t !== 'vMonth' && S.monSel) {        // מהחודש ליום/שבוע: היום שנבחר בחודש
+    const p = posOfDate(S.monSel); if (p) { S.week = p[0]; S.day = p[1]; $('#weekSel').value = S.week; }
+  }
+  if (t === 'vMonth' && S.tab !== 'vMonth') { S.mon = null; S.monSel = null; }   // לחודש: לפי היום הנוכחי
+  setTab(t);
+}
+
+/* ===== באנרים: חגים, אירועים והערות — כל קטגוריה בצבע ===== */
+const NOTE_COLOR = '#43A047';
+function monCats() {                                             // מה מוצג בלוח החודשי (הגדרות)
+  let o = {}; try { o = JSON.parse(lsGet('monCats', '{}')) || {}; } catch (e) {}
+  return k => o[k] !== false;
+}
+function bannerKinds() {                                         // [מפתח, שם, צבע] — לכל הקטגוריות
+  const out = Object.entries(Hol.KINDS).map(([k, v]) => [k, v.label, v.color]);
+  for (const [k, c] of Object.entries(Ev.CATS)) out.push([k, c.plural, c.color || '#546E7A']);
+  out.push(['note', 'הערות אישיות', NOTE_COLOR]);
+  return out;
+}
+function dayBanners(dk, filter) {
+  const show = filter || (() => true), d = parseIso(dk), il = !S.cal || S.cal.in_israel !== 0, out = [];
+  for (const h of Hol.of(d, il)) if (show(h.k)) out.push({ t: h.t, s: h.s, color: Hol.KINDS[h.k].color, k: h.k });
+  for (const o of Ev.on(dk)) if (show(o.ev.cat)) out.push({ t: o.title, s: (o.c.short ? o.c.short(o.ev) : o.title), color: o.c.color || '#546E7A', k: o.ev.cat, ev: o.ev, sub: o.sub, icon: o.c.icon });
+  if (S.notes[dk] && show('note')) out.push({ t: String(S.notes[dk]).split('\n')[0], color: NOTE_COLOR, k: 'note', full: S.notes[dk] });
+  return out;
+}
+
+/* ===== לוח חודשי עברי ===== */
+const hebOfDate = d => Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate());
+const dateOfHebRd = rd => { const [y, m, d] = Heb.dateOfRd(rd); return new Date(y, m - 1, d); };
+function setMonthTo(d) { const h = hebOfDate(d); S.mon = { y: h.y, m: h.m }; S.monSel = iso(d); }
+function shiftMonth(n) {
+  let { y, m } = S.mon, ord = Heb.order(y), i = ord.indexOf(m) + n;
+  if (i < 0) { y--; ord = Heb.order(y); i = ord.length - 1; } else if (i >= ord.length) { y++; ord = Heb.order(y); i = 0; }
+  S.mon = { y, m: ord[i] };
+  const first = dateOfHebRd(Heb.toRd(y, ord[i], 1)), today = new Date(); today.setHours(0, 0, 0, 0);
+  const th = hebOfDate(today);
+  S.monSel = iso(th.y === y && th.m === ord[i] ? today : first);
+  renderMonth();
+}
+function renderMonth() {
+  if (!S.cal) return;
+  if (!S.mon) setMonthTo(dayDate(S.cal.weeks[S.week], S.day));
+  const { y, m } = S.mon, rd = Heb.toRd(y, m, 1), len = Heb.monthLen(y, m);
+  const first = dateOfHebRd(rd), last = dateOfHebRd(rd + len - 1), show = monCats();
+  const today = iso(new Date());
+  const gr = first.getMonth() === last.getMonth() ? `${GREG[first.getMonth() + 1]} ${first.getFullYear()}`
+    : `${GREG[first.getMonth() + 1]}${first.getFullYear() !== last.getFullYear() ? ' ' + first.getFullYear() : ''} – ${GREG[last.getMonth() + 1]} ${last.getFullYear()}`;
+  $('#mTitle').innerHTML = `${esc(Heb.monthName(y, m))} ${esc(Heb.gematria(y % 1000))}<small>${esc(gr)}</small>`;
+  const maxB = window.innerWidth >= 700 ? 4 : 3;
+  let h = DAY_LET.map((n, i) => `<div class="dn">${i === 6 ? 'שבת' : n}</div>`).join('') + '<div></div>'.repeat(first.getDay());
+  for (let i = 0; i < len; i++) {
+    const d = addDays(first, i), dk = iso(d), gd = d.getDate(), bs = dayBanners(dk, show);
+    const cls = ['mcell', d.getDay() === 6 ? 'sat' : '', dk === today ? 'today' : '', dk === S.monSel ? 'sel' : ''].join(' ');
+    h += `<button class="${cls}" data-k="${dk}"><div class="mh"><b>${Heb.gematria(i + 1, false)}</b><small>${(i === 0 || gd === 1) ? gd + '/' + (d.getMonth() + 1) : gd}</small></div>` +
+      bs.slice(0, maxB).map(b => `<span class="mb" style="background:${b.color}">${esc(b.s || b.t)}</span>`).join('') +
+      (bs.length > maxB ? `<span class="mmore">+${bs.length - maxB}</span>` : '') + '</button>';
+  }
+  $('#mGrid').innerHTML = h;
+  $('#mLegend').innerHTML = bannerKinds().filter(([k]) => show(k)).map(([, n, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
+  renderMonthDay();
+}
+function renderMonthDay() {
+  const box = $('#mDay'), dk = S.monSel; if (!dk) { box.innerHTML = ''; return; }
+  const d = parseIso(dk), hf = Heb.fmt(d.getFullYear(), d.getMonth() + 1, d.getDate()), pos = posOfDate(dk);
+  const bs = dayBanners(dk);
+  box.innerHTML = `<h4>יום ${DAY_NAMES[d.getDay()]} · ${esc(hf.text)}</h4><div class="sub">${d.getDate()} ${GREG[d.getMonth() + 1]} ${d.getFullYear()}</div>
+    ${bs.map((b, i) => b.ev ? `<button class="brow" data-ev="${esc(b.ev.id)}"><i class="dot" style="background:${b.color}"></i><span>${b.icon || ''} ${esc(b.t)}${b.sub ? ` <small style="color:var(--muted)">· ${esc(b.sub)}</small>` : ''}</span></button>`
+      : `<div class="brow"><i class="dot" style="background:${b.color}"></i><span>${esc(b.full || b.t)}</span></div>`).join('') || '<div class="muted">אין חגים או אירועים ביום זה</div>'}
+    <div class="gact">${pos ? '<button class="btn primary go" id="mOpen">פתח את היום</button>' : ''}<button class="btn" id="mAdd">➕ הוסף אירוע</button></div>`;
+  box.onclick = e => { const b = e.target.closest('[data-ev]'); if (b) Ev.openEdit(S.events.find(x => x.id === b.dataset.ev)); };
+  if ($('#mOpen')) $('#mOpen').onclick = () => { S.week = pos[0]; S.day = pos[1]; $('#weekSel').value = S.week; setTab('vDay'); };
+  $('#mAdd').onclick = () => Ev.openEdit(null, dk);
+}
+$('#mGrid').addEventListener('click', e => {
+  const b = e.target.closest('.mcell'); if (!b) return;
+  S.monSel = b.dataset.k;
+  $$('#mGrid .mcell.sel').forEach(x => x.classList.remove('sel')); b.classList.add('sel');
+  const p = posOfDate(S.monSel); if (p) { S.week = p[0]; S.day = p[1]; $('#weekSel').value = S.week; }
+  renderMonthDay();
+});
+$('#mPrev').onclick = () => shiftMonth(-1);
+$('#mNext').onclick = () => shiftMonth(1);
+(function swipeMonth() {                               // החלקה אופקית בחודש = חודש קודם/הבא
+  let x0 = null, y0 = 0;
+  const el = $('#vMonth');
+  el.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchend', e => {
+    if (x0 == null) return; const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+    if (Math.abs(dx) > 90 && Math.abs(dx) > 2 * Math.abs(dy)) shiftMonth(dx > 0 ? -1 : 1);
+  }, { passive: true });
+})();
+window.addEventListener('resize', () => { if (S.tab === 'vMonth') renderMonth(); });
+
+/* ===== זמנים בדף היום: אילו מוצגים ובאיזה סדר ===== */
+function allTimeLabels() {
+  const c = S.cal; if (!c) return [];
+  if (c._labels) return c._labels;
+  const seen = [];
+  for (const row of c.data.days) {
+    let t = []; try { t = row && row[2] ? JSON.parse(row[2]) : []; } catch (e) {}
+    for (const [l] of t) if (!seen.includes(l)) seen.push(l);
+  }
+  return (c._labels = seen);
+}
+function orderedLabels(labels) {
+  const o = S.dayTimes.order, idx = l => { const i = o.indexOf(l); return i < 0 ? 1e4 : i; };
+  return labels.map((l, i) => [l, i]).sort((a, b) => idx(a[0]) - idx(b[0]) || a[1] - b[1]).map(x => x[0]);
+}
+function applyTimesPref(times) {
+  const hid = new Set(S.dayTimes.hidden), order = orderedLabels(times.map(t => t[0]));
+  const by = {}; for (const t of times) by[t[0]] = t;
+  return order.filter(l => !hid.has(l)).map(l => by[l]);
+}
+const saveDayTimes = () => DB.kvSet('daytimes', S.dayTimes);
+
+/* ===== דף הגדרות ===== */
+function renderSettings() {
+  const box = $('#setBody'), st = startTab(), show = monCats();
+  const labels = orderedLabels(allTimeLabels()), hid = new Set(S.dayTimes.hidden);
+  box.innerHTML = `<h3>⚙ הגדרות</h3>
+    <div class="sec">דף הפתיחה</div>
+    <div class="seg3" id="setStart">${Object.entries(TABS).map(([k, n]) => `<button data-t="${k}" class="${k === st ? 'on' : ''}">${n}</button>`).join('')}</div>
+
+    <div class="sec">הלוח החודשי — מה להציג על הימים</div>
+    ${bannerKinds().map(([k, n, c]) => `<div class="optrow"><div><i class="dot" style="background:${c}"></i>${esc(n)}</div><label class="sw"><input type="checkbox" data-mc="${k}" ${show(k) ? 'checked' : ''}><span></span></label></div>`).join('')}
+
+    <div class="sec">זמנים בדף היום</div>
+    <p class="hint">סמן אילו זמנים יוצגו, ושנה את הסדר בחצים.</p>
+    <div class="gact"><button class="btn" id="tAll">הצג את כל הזמנים</button><button class="btn" id="tOrig">סדר מקורי</button></div>
+    <div class="tlist" id="tList">${labels.map((l, i) => `<div class="trow ${hid.has(l) ? 'off' : ''}" data-l="${esc(l)}">
+        <label class="sw"><input type="checkbox" data-tl="${i}" ${hid.has(l) ? '' : 'checked'}><span></span></label>
+        <span class="tl">${esc(l)}</span>
+        <button class="mv" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="למעלה">▲</button><button class="mv" data-dn="${i}" ${i === labels.length - 1 ? 'disabled' : ''} aria-label="למטה">▼</button></div>`).join('') || '<div class="muted">אין זמנים בלוח זה</div>'}</div>
+
+    <div class="sec">גוגל — יומן ואנשי קשר</div>
+    <div id="setGoogle"></div>
+
+    <div class="sec">עוד</div>
+    <button class="mitem" id="setRem">🔔 תזכורות וצליל…</button>
+    <button class="mitem" id="setTile">⏱ זמנים באריח ובחלון הקופץ…</button>
+    <button class="mitem" id="setEv">📌 כל האירועים וימי ההולדת…</button>
+    <button class="btn" id="setBack" style="margin-top:10px">חזרה</button>`;
+
+  box.querySelector('#setStart').onclick = e => {
+    const b = e.target.closest('[data-t]'); if (!b) return;
+    lsSet('startTab', b.dataset.t); $$('#setStart button').forEach(x => x.classList.toggle('on', x === b));
+    toast('דף הפתיחה: ' + TABS[b.dataset.t]);
+  };
+  box.querySelectorAll('input[data-mc]').forEach(cb => cb.onchange = () => {
+    let o = {}; try { o = JSON.parse(lsGet('monCats', '{}')) || {}; } catch (e) {}
+    o[cb.dataset.mc] = cb.checked; lsSet('monCats', JSON.stringify(o));
+  });
+  const labs = labels;
+  box.querySelectorAll('input[data-tl]').forEach(cb => cb.onchange = () => {
+    const l = labs[+cb.dataset.tl], h = new Set(S.dayTimes.hidden);
+    if (cb.checked) h.delete(l); else h.add(l);
+    S.dayTimes.hidden = [...h]; saveDayTimes();
+    cb.closest('.trow').classList.toggle('off', !cb.checked);
+  });
+  $('#tList').onclick = e => {
+    const up = e.target.closest('[data-up]'), dn = e.target.closest('[data-dn]'); if (!up && !dn) return;
+    const i = +(up ? up.dataset.up : dn.dataset.dn), j = up ? i - 1 : i + 1, L = labs.slice();
+    if (j < 0 || j >= L.length) return;
+    [L[i], L[j]] = [L[j], L[i]]; S.dayTimes.order = L; saveDayTimes();
+    const y = window.scrollY, v = $('#vSettings').scrollTop; renderSettings(); $('#vSettings').scrollTop = v; window.scrollTo(0, y);
+  };
+  $('#tAll').onclick = () => { S.dayTimes.hidden = []; saveDayTimes(); const v = $('#vSettings').scrollTop; renderSettings(); $('#vSettings').scrollTop = v; toast('כל הזמנים יוצגו'); };
+  $('#tOrig').onclick = () => { S.dayTimes.order = []; saveDayTimes(); const v = $('#vSettings').scrollTop; renderSettings(); $('#vSettings').scrollTop = v; toast('הסדר חזר לסדר שבלוח'); };
+  Ev.openSync($('#setGoogle'));
+  $('#setRem').onclick = openReminders;
+  $('#setTile').onclick = openTileItems;
+  $('#setEv').onclick = () => Ev.openList();
+  $('#setBack').onclick = () => leaveTab(S.setBack || startTab());
+}
 
 /* ===== התחלה ===== */
 (async () => {
@@ -797,7 +994,8 @@ window.__back = () => {                                 // כפתור "חזור"
   try { Object.assign(S.opts, (await DB.kvGet('remopts')) || {}); } catch (e) {}
   try { const ti = await DB.kvGet('tileitems'); if (ti) S.tileItems = ti; } catch (e) {}
   try { await Ev.load(); } catch (e) { console.error(e); }
+  try { const dt = await DB.kvGet('daytimes'); if (dt) S.dayTimes = Object.assign({ order: [], hidden: [] }, dt); } catch (e) {}
   showShell();
-  if (S.cal) { const p = todayPos(); goto(p[0], p[1], 'vDay'); planReminders(); syncTile(); }
+  if (S.cal) { const p = todayPos(); goto(p[0], p[1], startTab()); planReminders(); syncTile(); }
   Ev.queueSync();
 })();

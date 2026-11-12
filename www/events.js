@@ -30,7 +30,7 @@ const Ev = (() => {
   };
   const CATS = {
     event: Object.assign({}, dated, {
-      label: 'אירוע', plural: 'אירועים', icon: '📌',
+      label: 'אירוע', plural: 'אירועים', icon: '📌', color: '#1E88E5',
       title: ev => ev.title || '',
       sub: ev => [ev.time, ev.note].filter(Boolean).join(' · '),
       desc: ev => ev.note || '',
@@ -45,8 +45,9 @@ const Ev = (() => {
       },
     }),
     birthday: {
-      label: 'יום הולדת', plural: 'ימי הולדת', icon: '🎂',
+      label: 'יום הולדת', plural: 'ימי הולדת', icon: '🎂', color: '#8E24AA',
       hebText: ev => `${Heb.gematria(ev.hd)} ${monthLabel(ev.hm)}`,
+      short: ev => '🎂 ' + (ev.name || ''),
       title(ev, hy) { const age = ev.hy && hy ? hy - ev.hy : 0; return `יום הולדת ${ev.name || ''}` + (age > 0 ? ` (${age})` : ''); },
       on(ev, dk, h) {
         if (ev.hy && h.y < ev.hy) return null;
@@ -237,21 +238,26 @@ const Ev = (() => {
     const d = new Date(l.at);
     return `עדכון אחרון: ${d.getDate()}/${d.getMonth() + 1} ${d.getHours()}:${pad(d.getMinutes())} · ${l.n} פריטים ביומן`;
   }
-  function openSync() {
-    const body = $('#sheetBody'), n = native(), g = S.gsync; body.onclick = null;
+  // box: מכולה בדף ההגדרות (בלי כפתור סגור); בלעדיה — בחלון
+  function openSync(box) {
+    const inline = !!box, body = box || $('#sheetBody'), n = native(), g = S.gsync; body.onclick = null;
     const save = () => DB.kvSet('gsync', g);
     const draw = () => {
       const perm = !!(n && n.hasPerm('calendar'));
       let cals = []; if (perm) { try { cals = JSON.parse(n.calendars()) || []; } catch (e) {} }
-      body.innerHTML = `<h3>📅 שיתוף עם יומן גוגל</h3>
+      const cperm = !!(n && n.hasPerm('contacts'));
+      body.innerHTML = `${inline ? '' : '<h3>📅 שיתוף עם יומן גוגל</h3>'}
         <p class="hint">מה שתסמן כאן נכתב אוטומטית ליומן של הטלפון, והטלפון מסנכרן אותו לחשבון הגוגל שלך. ימי הולדת עבריים נכתבים ל-${YEARS_AHEAD} השנים הקרובות, כל שנה בתאריך הלועזי שלה.</p>
         ${!n ? '<p class="hint"><b>זמין רק באפליקציית האנדרואיד.</b></p>' : !perm ? '<button class="btn primary" id="sPerm" style="width:100%;margin-bottom:10px">אפשר גישה ליומן</button>' : `
         <div class="gsel"><label>יומן</label><select id="sCal"><option value="">— בחר יומן —</option>${cals.map(c => `<option value="${esc(c.id)}" ${String(c.id) === String(g.calId) ? 'selected' : ''}>${esc(c.name)}${c.account && c.account !== c.name ? ' (' + esc(c.account) + ')' : ''}</option>`).join('')}</select></div>
         ${cals.length ? '' : '<p class="hint">לא נמצא יומן שאפשר לכתוב אליו. צריך לחבר חשבון גוגל בהגדרות הטלפון ולהפעיל בו סנכרון יומן.</p>'}
         ${syncCats().map(([k, name, ic]) => `<div class="optrow"><div>${ic} ${esc(name)}</div><label class="sw"><input type="checkbox" data-cat="${k}" ${g.cats[k] ? 'checked' : ''}><span></span></label></div>`).join('')}
         <div class="ginfo" id="sInfo">${esc(statusText())}</div>`}
-        <div class="gact" style="margin-top:12px"><button class="btn" id="sClose">סגור</button>${perm ? '<button class="btn" id="sClear" style="color:#d33">הסר הכל מהיומן</button><button class="btn primary go" id="sNow">עדכן עכשיו</button>' : ''}</div>`;
-      $('#sClose').onclick = closeSheet;
+        <div class="gact" style="margin-top:12px">${inline ? '' : '<button class="btn" id="sClose">סגור</button>'}${perm ? '<button class="btn" id="sClear" style="color:#d33">הסר הכל מהיומן</button><button class="btn primary go" id="sNow">עדכן עכשיו</button>' : ''}</div>
+        ${n ? `<div class="optrow" style="margin-top:10px"><div>👥 אנשי קשר<small>${cperm ? 'יש גישה — אפשר לבחור ימי הולדת מאנשי הקשר ולרשום בהם תאריך עברי' : 'אין גישה עדיין'}</small></div>
+          ${cperm ? '<span class="ok">✓</span>' : '<button class="btn sm" id="sCPerm">אפשר גישה</button>'}</div>` : ''}`;
+      if ($('#sClose')) $('#sClose').onclick = closeSheet;
+      if ($('#sCPerm')) $('#sCPerm').onclick = () => withPerm('contacts', ok => { if (!ok) toast('לא ניתנה הרשאה לאנשי הקשר'); draw(); });
       if ($('#sPerm')) $('#sPerm').onclick = () => withPerm('calendar', ok => { if (!ok) toast('לא ניתנה הרשאה ליומן'); draw(); });
       if ($('#sCal')) $('#sCal').onchange = e => { g.calId = e.target.value; save(); if (g.calId) sync(true); };
       body.querySelectorAll('input[data-cat]').forEach(cb => cb.onchange = () => { g.cats[cb.dataset.cat] = cb.checked; save(); sync(true); });
@@ -263,7 +269,8 @@ const Ev = (() => {
         toast(r >= 0 ? `הוסרו ${r} פריטים מהיומן, והשיתוף כובה` : 'ההסרה נכשלה', 3500);
       };
     };
-    $('#sheet').hidden = false; draw();
+    if (!inline) $('#sheet').hidden = false;
+    draw();
   }
 
   return { CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };

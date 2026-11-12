@@ -12,8 +12,9 @@
   <div class="bar topBar">
     <div id="title" class="brand">לוח עיתים לבינה</div>
     <button id="btnSearch" class="btn sm icon" aria-label="חיפוש">🔍</button>
-    <button id="btnAccent" class="btn sm">צבע ▾</button>
+    <button id="btnAccent" class="btn sm icon" aria-label="צבע">🎨</button>
     <button id="btnTheme" class="btn sm icon" aria-label="מצב כהה/בהיר">☾</button>
+    <button id="btnSet" class="btn sm icon" aria-label="הגדרות" hidden>⚙</button>
     <button id="btnMenu" class="btn sm icon" aria-label="תפריט">⋮</button>
   </div>
   <div id="searchRow" class="bar searchBar" hidden>
@@ -29,8 +30,9 @@
     <button id="btnGoto" class="btn sm">דלג לתאריך</button>
   </div>
   <nav id="tabs" hidden>
+    <button data-tab="vMonth">חודש</button>
     <button data-tab="vDay" class="on">יום</button>
-    <button data-tab="vPages">שבוע — הלוח המקורי</button>
+    <button data-tab="vPages">הלוח המקורי</button>
   </nav>
 </header>
 
@@ -50,6 +52,7 @@
         <div id="dayChips" class="segBar"></div>
         <div id="dayTitle"></div>
         <div id="daySub"></div>
+        <div id="dayBanners" class="banners"></div>
         <div class="sec">זמני היום ההלכתיים</div>
         <div id="timesGrid"></div>
         <div id="infoCards" class="infoRow"></div>
@@ -79,6 +82,17 @@
     </div>
     <div id="pagesScroll"><div id="pagesBox"></div></div>
   </section>
+  <section id="vMonth" class="view" hidden>
+    <div class="card monthCard">
+      <div class="mHead"><button id="mPrev" class="btn sm icon" aria-label="חודש קודם">→</button><div id="mTitle"></div><button id="mNext" class="btn sm icon" aria-label="חודש הבא">←</button></div>
+      <div id="mGrid" class="mgrid"></div>
+      <div id="mLegend" class="mlegend"></div>
+    </div>
+    <div class="card" id="mDay"></div>
+  </section>
+  <section id="vSettings" class="view" hidden>
+    <div class="card setCard" id="setBody"></div>
+  </section>
   <section id="vSearch" class="view" hidden>
     <div id="results"></div>
   </section>
@@ -91,6 +105,7 @@
 
 <script src="jszip.min.js"></script>
 <script src="hebdate.js"></script>
+<script src="holidays.js"></script>
 <script src="events.js"></script>
 <script src="app.js"></script>
 </body>
