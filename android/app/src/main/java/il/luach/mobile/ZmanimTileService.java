@@ -6,7 +6,7 @@ import android.os.Build;
 import android.service.quicksettings.Tile;
 import android.service.quicksettings.TileService;
 
-/** אריח "זמני היום" בהגדרות המהירות: מציג את הזמן הבא; לחיצה פותחת חלון קופץ עם כל זמני היום. */
+/** אריח "זמני היום" בהגדרות המהירות: מציג את הזמן הבא; לחיצה פותחת חלונית עם הזמן הקרוב וספירה לאחור. */
 public class ZmanimTileService extends TileService {
 
     @Override
@@ -43,12 +43,8 @@ public class ZmanimTileService extends TileService {
 
     @Override
     public void onClick() {
-        final Intent in = new Intent(this, PopupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        if (isLocked()) {
-            unlockAndRun(new Runnable() { @Override public void run() { launch(in); } });
-        } else {
-            launch(in);
-        }
+        // החלונית נפתחת גם כשהמסך נעול (היא מוצגת על מסך הנעילה); רק המעבר לאפליקציה מבקש לפתוח את הנעילה
+        launch(new Intent(this, PopupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
     }
 
     private void launch(Intent in) {

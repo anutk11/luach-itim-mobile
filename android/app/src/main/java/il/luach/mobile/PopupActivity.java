@@ -45,6 +45,9 @@ public class PopupActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        // מוצג גם על מסך הנעילה (בלי לפתוח את הנעילה)
+        if (android.os.Build.VERSION.SDK_INT >= 27) setShowWhenLocked(true);
+        else getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED);
         dp = getResources().getDisplayMetrics().density;
         readColors();
         try {
@@ -173,10 +176,21 @@ public class PopupActivity extends Activity {
         vAfter.setVisibility(has ? View.VISIBLE : View.GONE);
     }
 
+    /** מעבר לאפליקציה: אם המסך נעול — קודם מבקשים לפתוח את הנעילה, ורק אז נפתחת האפליקציה */
     private void openApp() {
-        Intent in = new Intent(this, MainActivity.class)
+        final Intent in = new Intent(this, MainActivity.class)
                 .putExtra(MainActivity.EXTRA_OPEN, "day")
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        android.app.KeyguardManager km = (android.app.KeyguardManager) getSystemService(KEYGUARD_SERVICE);
+        if (km != null && km.isKeyguardLocked() && android.os.Build.VERSION.SDK_INT >= 26) {
+            km.requestDismissKeyguard(this, new android.app.KeyguardManager.KeyguardDismissCallback() {
+                @Override public void onDismissSucceeded() { startActivity(in); finish(); }
+                @Override public void onDismissCancelled() { /* נשארים בחלונית */ }
+                @Override public void onDismissError() { /* נשארים בחלונית */ }
+            });
+            return;
+        }
+        if (km != null && km.isKeyguardLocked()) getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD);
         startActivity(in);
         finish();
     }

@@ -230,3 +230,19 @@ button.brow{cursor:pointer}
 .mmore{font-size:9px;text-align:center}
 .banners .mb{height:auto;line-height:1.4;white-space:normal}
 @media (min-width:700px){.mcell{min-height:92px}.mb{font-size:11px;line-height:15px;height:15px}.mcell .mh b{font-size:17px}}
+
+/* ===== קטגוריות משלך ===== */
+.pal{display:flex;flex-wrap:wrap;gap:6px;flex:1}
+.sw-c{width:30px;height:30px;border-radius:9px;border:2px solid transparent;cursor:pointer}
+.sw-c.on{border-color:var(--text);box-shadow:0 0 0 2px var(--surface) inset}
+.cf{display:flex;gap:6px;align-items:center;margin-bottom:6px}
+.cf .cfn{flex:1;min-width:0;height:38px;border-radius:12px;border:1px solid var(--bs);background:var(--alt);color:var(--text);font:inherit;font-size:14px;padding:0 10px}
+.cf .cft{height:38px;border-radius:12px;border:1px solid var(--bs);background:var(--alt);color:var(--text);font:inherit;font-size:13px;padding:0 6px}
+.cf .dl{background:none;border:0;color:var(--muted);min-width:32px;height:34px;font-size:16px;cursor:pointer}
+.catrow{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:12px;background:var(--glass-s);border:1px solid var(--border);width:100%;text-align:right;color:var(--text);font:inherit;font-size:14px}
+.catrow small{color:var(--muted);margin-right:auto;font-size:12px}
+button.catrow{cursor:pointer}
+.dayhead{border-bottom:1px solid var(--border);padding-bottom:10px;margin-bottom:6px;display:flex;flex-direction:column;gap:6px}
+.dayhead h3{margin:0}
+.dayhead .sub{color:var(--muted);font-size:13px;margin-top:-4px}
+#tShowAll{margin-top:8px;width:100%}

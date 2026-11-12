@@ -118,8 +118,108 @@ const Ev = (() => {
     },
   };
 
+  /* --- קטגוריות שהמשתמש מגדיר (שם, אייקון, צבע, שדות, חוזר כל שנה) --- */
+  const yearlyMix = {                                       // חוזר כל שנה לפי התאריך העברי של התאריך שנבחר
+    on(ev, dk, h) {
+      if (!ev.hm || (ev.hy && h.y < ev.hy)) return null;
+      return hebIso(ev.hm, ev.hd, h.y) === dk ? { title: this.title(ev), sub: this.sub(ev) } : null;
+    },
+    occ(ev) {
+      const out = [], y0 = hebYearOf(todayIso()), t = todayIso(); if (!ev.hm) return out;
+      for (let y = y0; y < y0 + YEARS_AHEAD; y++) {
+        if (ev.hy && y < ev.hy) continue;
+        const d = hebIso(ev.hm, ev.hd, y); if (d < t) continue;
+        out.push({ d, y, t: this.title(ev), x: this.desc(ev), tm: ev.time || '' });
+      }
+      return out;
+    },
+    next(ev) { const o = this.occ(ev); return o.length ? o[0].d : ''; },
+  };
+  const FTYPES = { text: 'טקסט', num: 'מספר', money: 'סכום ₪', phone: 'טלפון' };
+  const fmtVal = (f, v) => f.type === 'money' && v !== '' && isFinite(+v) ? (+v).toLocaleString('he-IL') + ' ₪' : v;
+  function customCat(def) {
+    const fields = def.fields || [];
+    const vals = ev => fields.map(f => [f, (ev.f || {})[f.id]]).filter(([, v]) => v != null && v !== '');
+    return Object.assign({}, def.yearly ? yearlyMix : dated, {
+      custom: true, def,
+      label: def.name, plural: def.name, icon: def.icon || '🏷', color: def.color || '#546E7A',
+      title: ev => ev.title || '',
+      short: ev => (def.icon ? def.icon + ' ' : '') + (ev.title || ''),
+      sub: ev => [ev.time, ...vals(ev).slice(0, 2).map(([f, v]) => fmtVal(f, v))].filter(Boolean).join(' · '),
+      desc: ev => vals(ev).map(([f, v]) => `${f.name}: ${fmtVal(f, v)}`).concat(ev.note ? [ev.note] : []).join('\n'),
+      form: ev => `
+        <div class="gsel"><label>כותרת</label><input id="eTitle" type="text" value="${esc(ev.title || '')}"></div>
+        <div class="gsel"><label>תאריך</label><input id="eDate" type="date" value="${esc(ev.date || '')}"></div>
+        ${def.yearly ? '<p class="hint" style="margin:0">חוזר כל שנה באותו תאריך עברי.</p>' : ''}
+        <div class="gsel"><label>שעה</label><input id="eTime" type="time" value="${esc(ev.time || '')}"><span class="unit">לא חובה</span></div>
+        ${fields.map(f => `<div class="gsel w"><label>${esc(f.name)}</label><input data-f="${esc(f.id)}" type="${f.type === 'num' || f.type === 'money' ? 'number' : f.type === 'phone' ? 'tel' : 'text'}" ${f.type === 'num' || f.type === 'money' ? 'inputmode="decimal"' : ''} value="${esc((ev.f || {})[f.id] || '')}">${f.type === 'money' ? '<span class="unit">₪</span>' : ''}</div>`).join('')}
+        ${noteBox(ev)}`,
+      read(ev) {
+        ev.title = val('#eTitle'); ev.date = val('#eDate'); ev.time = val('#eTime'); ev.note = val('#eNote');
+        ev.f = {}; $$('#sheetBody input[data-f]').forEach(i => { if (i.value.trim()) ev.f[i.dataset.f] = i.value.trim(); });
+        if (def.yearly && ev.date) { const d = parseIso(ev.date), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()); ev.hm = codeOf(h); ev.hd = h.d; ev.hy = h.y; }
+        return !ev.title ? 'חסרה כותרת' : !ev.date ? 'חסר תאריך' : '';
+      },
+    });
+  }
+  function registerCustom() {
+    for (const k of Object.keys(CATS)) if (CATS[k].custom) delete CATS[k];
+    for (const def of S.customCats || []) CATS[def.id] = customCat(def);
+  }
+  async function saveCustom() { await DB.kvSet('customcats', S.customCats); registerCustom(); changed(); }
+
+  const PALETTE = ['#1E88E5', '#8E24AA', '#43A047', '#E53935', '#FB8C00', '#00897B', '#6D4C41', '#3949AB', '#D81B60', '#7CB342', '#546E7A', '#B8860B'];
+  function openCatEditor(id) {
+    const old = (S.customCats || []).find(c => c.id === id);
+    const cur = old ? JSON.parse(JSON.stringify(old)) : { id: 'c' + Date.now().toString(36), name: '', icon: '🏷', color: PALETTE[(S.customCats || []).length % PALETTE.length], yearly: false, fields: [] };
+    const body = $('#sheetBody'); body.onclick = null;
+    const readForm = () => {
+      cur.name = val('#cName'); cur.icon = val('#cIcon').slice(0, 4) || '🏷'; cur.yearly = $('#cYearly').checked;
+      cur.fields = $$('#cFields .cf').map(r => ({ id: r.dataset.id, name: r.querySelector('.cfn').value.trim(), type: r.querySelector('.cft').value })).filter(f => f.name);
+    };
+    const draw = () => {
+      const used = S.events.filter(e => e.cat === cur.id).length;
+      body.innerHTML = `<h3>${old ? 'עריכת קטגוריה' : 'קטגוריה חדשה'}</h3>
+        <div class="gsel"><label>שם</label><input id="cName" type="text" placeholder="למשל: שיעור, סעודה, תשלום" value="${esc(cur.name)}"></div>
+        <div class="gsel"><label>אייקון</label><input id="cIcon" type="text" value="${esc(cur.icon)}" style="max-width:80px;text-align:center"></div>
+        <div class="gsel"><label>צבע</label><div class="pal">${PALETTE.map(c => `<button class="sw-c ${c === cur.color ? 'on' : ''}" data-c="${c}" style="background:${c}" aria-label="צבע"></button>`).join('')}</div></div>
+        <div class="optrow"><div>חוזר כל שנה<small>לפי התאריך העברי (כמו יום הולדת או יארצייט)</small></div><label class="sw"><input type="checkbox" id="cYearly" ${cur.yearly ? 'checked' : ''}><span></span></label></div>
+        <h4 class="fh">שדות</h4>
+        <p class="hint" style="margin:0">לכל אירוע בקטגוריה יש כותרת, תאריך, שעה והערות. כאן מוסיפים שדות משלך.</p>
+        <div id="cFields">${cur.fields.map(f => `<div class="cf" data-id="${esc(f.id)}"><input class="cfn" type="text" placeholder="שם השדה" value="${esc(f.name)}">
+          <select class="cft">${Object.entries(FTYPES).map(([k, n]) => `<option value="${k}" ${k === f.type ? 'selected' : ''}>${n}</option>`).join('')}</select><button class="dl" data-rm="${esc(f.id)}" aria-label="הסר">✕</button></div>`).join('')}</div>
+        <button class="btn sm" id="cAddF" style="flex:none;align-self:flex-start">➕ הוסף שדה</button>
+        <div class="gact" style="margin-top:12px"><button class="btn" id="cCancel">ביטול</button>${old ? `<button class="btn" id="cDel" style="color:#d33">מחק</button>` : ''}<button class="btn primary go" id="cSave">שמור</button></div>
+        ${old && used ? `<p class="hint">יש ${used} אירועים בקטגוריה הזאת.</p>` : ''}`;
+      body.querySelector('.pal').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; cur.color = b.dataset.c; $$('.pal .sw-c').forEach(x => x.classList.toggle('on', x === b)); };
+      $('#cAddF').onclick = () => { readForm(); cur.fields.push({ id: 'f' + Date.now().toString(36), name: '', type: 'text' }); draw(); const l = $$('#cFields .cfn'); if (l.length) l[l.length - 1].focus(); };
+      $('#cFields').onclick = e => { const b = e.target.closest('[data-rm]'); if (!b) return; readForm(); cur.fields = cur.fields.filter(f => f.id !== b.dataset.rm); draw(); };
+      $('#cCancel').onclick = closeSheet;
+      if ($('#cDel')) $('#cDel').onclick = async e => {
+        if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = used ? `בטוח? גם ${used} האירועים יימחקו` : 'בטוח? מחק'; return; }
+        for (const ev of S.events.filter(x => x.cat === cur.id)) { try { await DB.evDel(ev.id); } catch (err) {} }
+        S.events = S.events.filter(x => x.cat !== cur.id);
+        S.customCats = (S.customCats || []).filter(c => c.id !== cur.id);
+        await saveCustom(); closeSheet(); toast('הקטגוריה נמחקה');
+      };
+      $('#cSave').onclick = async () => {
+        readForm(); if (!cur.name) { toast('חסר שם לקטגוריה'); return; }
+        S.customCats = S.customCats || [];
+        const i = S.customCats.findIndex(c => c.id === cur.id);
+        if (i >= 0) S.customCats[i] = cur; else S.customCats.push(cur);
+        if (cur.yearly) for (const ev of S.events.filter(x => x.cat === cur.id && x.date && !x.hm)) {   // אירועים קיימים שהפכו לשנתיים
+          const d = parseIso(ev.date), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()); ev.hm = codeOf(h); ev.hd = h.d; ev.hy = h.y; DB.evPut(ev);
+        }
+        await saveCustom(); closeSheet(); toast('הקטגוריה נשמרה');
+      };
+    };
+    $('#sheet').hidden = false; draw();
+  }
+
   /* --- נתונים --- */
   async function load() {
+    try { S.customCats = (await DB.kvGet('customcats')) || []; } catch (e) { S.customCats = []; }
+    registerCustom();
     try { S.events = (await DB.evAll()) || []; } catch (e) { S.events = []; }
     try { const g = await DB.kvGet('gsync'); if (g) S.gsync = Object.assign({ calId: '', cats: {} }, g); } catch (e) {}
   }
@@ -150,14 +250,15 @@ const Ev = (() => {
   }
 
   /* --- עריכה --- */
-  function openEdit(ev, dk) {
+  // extra: { html, bind() } — תוכן שמוצג מעל הטופס (למשל מה כבר יש באותו יום)
+  function openEdit(ev, dk, extra) {
     const isNew = !ev, seedDk = dk || todayIso();
     const fresh = cat => { const e = { id: newId(), cat, date: seedDk }; if (CATS[cat].seed) CATS[cat].seed(e, seedDk); return e; };
     let cur = ev ? JSON.parse(JSON.stringify(ev)) : fresh('event');
     const body = $('#sheetBody'); body.onclick = null;
     const draw = () => {
       const c = CATS[cur.cat];
-      body.innerHTML = `<h3>${c.icon} ${isNew ? c.label + ' — הוספה' : c.label + ' — עריכה'}</h3>
+      body.innerHTML = (extra && extra.html ? extra.html : '') + `<h3>${c.icon} ${isNew ? c.label + ' — הוספה' : c.label + ' — עריכה'}</h3>
         ${isNew ? `<div class="gsel"><label>סוג</label><select id="eCat">${Object.entries(CATS).map(([k, x]) => `<option value="${k}" ${k === cur.cat ? 'selected' : ''}>${x.icon} ${x.label}</option>`).join('')}</select></div>` : ''}
         ${c.form(cur)}
         ${alertField(cur)}
@@ -165,6 +266,7 @@ const Ev = (() => {
         <div class="gact" style="margin-top:12px"><button class="btn" id="eCancel">ביטול</button>${isNew ? '' : '<button class="btn" id="eDel" style="color:#d33">מחק</button>'}<button class="btn primary go" id="eSave">שמור</button></div>`;
       if ($('#eCat')) $('#eCat').onchange = e => { cur = Object.assign(fresh(e.target.value), { id: cur.id }); draw(); };
       if (c.bind) c.bind(cur);
+      if (extra && extra.bind) extra.bind();
       $('#eCancel').onclick = closeSheet;
       if ($('#eDel')) $('#eDel').onclick = async e => {
         if (!e.target.dataset.sure) { e.target.dataset.sure = 1; e.target.textContent = 'בטוח? מחק'; return; }   // ב-WebView אין confirm
@@ -287,5 +389,5 @@ const Ev = (() => {
     draw();
   }
 
-  return { ALERTS, alertLabel, alertDefault, alertOptions, CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
+  return { openCatEditor, registerCustom, ALERTS, alertLabel, alertDefault, alertOptions, CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
 })();
