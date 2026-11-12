@@ -246,3 +246,38 @@ button.catrow{cursor:pointer}
 .dayhead h3{margin:0}
 .dayhead .sub{color:var(--muted);font-size:13px;margin-top:-4px}
 #tShowAll{margin-top:8px;width:100%}
+
+/* ===== סרגל עליון קומפקטי (מסך קטן) ===== */
+.bar{padding:5px 10px;gap:5px}
+.topBar{padding-top:6px}
+.brand{font-size:15px}
+.btn.sm{min-height:30px;padding:3px 10px}
+.btn.icon{min-width:32px;padding:2px 6px;font-size:14px}
+select{height:30px}
+.tabrow{display:flex;align-items:center;gap:6px;padding:0 10px 5px}
+.tabrow #tabs{flex:1;padding:0;gap:2px}
+#tabs button{padding:5px 6px;font-size:13px;border-radius:14px}
+.tabrow .nav2{display:flex;gap:4px;flex:none;padding:0}
+.tabrow .nav2[hidden]{display:none}
+.nav2 .btn{flex:none}
+.tabrow .nav2 .btn.primary{padding-left:12px;padding-right:12px}
+
+/* ===== חודש בלי גלילה: כל החודש נכנס במסך ===== */
+#vMonth{padding:6px 6px 4px;overflow:hidden}
+#vMonth .monthCard{padding:4px;height:100%;display:flex;flex-direction:column}
+#vMonth .mHead{margin:0 2px 4px;gap:6px}
+#vMonth .mHead .btn.icon{min-height:28px;min-width:30px}
+#mTitle{font-size:15px;display:flex;align-items:baseline;justify-content:center;gap:6px;flex-wrap:wrap}
+#mTitle small{display:inline;font-size:11px}
+#vMonth .mgrid{flex:1;min-height:0;overflow:hidden;grid-template-rows:auto;grid-auto-rows:var(--mcellH,60px);align-content:start}
+#vMonth .mgrid .dn{padding:1px 0;font-size:10px}
+#vMonth .mcell{min-height:0;height:var(--mcellH,60px)}
+
+/* ===== ראש דף היום קומפקטי ===== */
+#vDay{padding:8px}
+#vDay .card.main,#vDay .main.card{padding:10px}
+.dayLayout .main{gap:7px}
+.segBar button{padding-top:4px !important;padding-bottom:4px !important}
+.segBar button b,.segBar button span{font-size:15px}
+#dayTitle{font-size:18px;line-height:1.2}
+#daySub{font-size:11px;margin-top:-3px}

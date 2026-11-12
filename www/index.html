@@ -24,15 +24,17 @@
     <select id="weekSel"></select>
     <button id="btnNext" class="btn sm">הבא ←</button>
   </div>
-  <div class="bar navBar nav2">
-    <button id="btnToday" class="btn primary sm">היום</button>
-    <button id="btnGoto" class="btn sm">דלג לתאריך</button>
+  <div class="tabrow">
+    <nav id="tabs" hidden>
+      <button data-tab="vMonth">חודש</button>
+      <button data-tab="vDay" class="on">יום</button>
+      <button data-tab="vPages">מקורי</button>
+    </nav>
+    <div class="nav2">
+      <button id="btnToday" class="btn primary sm">היום</button>
+      <button id="btnGoto" class="btn sm icon" aria-label="דלג לתאריך">📅</button>
+    </div>
   </div>
-  <nav id="tabs" hidden>
-    <button data-tab="vMonth">חודש</button>
-    <button data-tab="vDay" class="on">יום</button>
-    <button data-tab="vPages">הלוח המקורי</button>
-  </nav>
 </header>
 
 <main id="empty" hidden>
@@ -86,9 +88,7 @@
     <div class="card monthCard">
       <div class="mHead"><button id="mPrev" class="btn sm icon" aria-label="חודש קודם">→</button><div id="mTitle"></div><button id="mNext" class="btn sm icon" aria-label="חודש הבא">←</button></div>
       <div id="mGrid" class="mgrid"></div>
-      <div id="mLegend" class="mlegend"></div>
     </div>
-    <div class="card" id="mDay"></div>
   </section>
   <section id="vSettings" class="view" hidden>
     <div class="card setCard" id="setBody"></div>

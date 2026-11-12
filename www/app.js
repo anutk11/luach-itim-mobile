@@ -894,8 +894,13 @@ function renderMonth() {
   const today = iso(new Date());
   const gr = first.getMonth() === last.getMonth() ? `${GREG[first.getMonth() + 1]} ${first.getFullYear()}`
     : `${GREG[first.getMonth() + 1]}${first.getFullYear() !== last.getFullYear() ? ' ' + first.getFullYear() : ''} – ${GREG[last.getMonth() + 1]} ${last.getFullYear()}`;
-  $('#mTitle').innerHTML = `${esc(Heb.monthName(y, m))} ${esc(Heb.gematria(y % 1000))}<small>${esc(gr)}</small>`;
-  const maxB = window.innerWidth >= 700 ? 4 : 3;   // שלושה באנרים בטלפון
+  $('#mTitle').innerHTML = `<span>${esc(Heb.monthName(y, m))} ${esc(Heb.gematria(y % 1000))}</span><small>${esc(gr)}</small>`;
+  // גובה כל יום מחושב כך שכל החודש ייכנס במסך בלי גלילה
+  const rows = Math.ceil((first.getDay() + len) / 7), grid = $('#mGrid');
+  const avail = grid.getBoundingClientRect().height || ($('#vMonth').clientHeight - 60);
+  const cellH = Math.max(40, Math.floor((avail - 18 - rows) / rows));
+  grid.style.setProperty('--mcellH', cellH + 'px');
+  const maxB = Math.max(1, Math.min(4, Math.floor((cellH - 20) / 14)));
   let h = DAY_LET.map((n, i) => `<div class="dn">${i === 6 ? 'שבת' : n}</div>`).join('') + '<div></div>'.repeat(first.getDay());
   for (let i = 0; i < len; i++) {
     const d = addDays(first, i), dk = iso(d), gd = d.getDate(), bs = dayBanners(dk, show);
@@ -906,11 +911,11 @@ function renderMonth() {
   }
   h += '<div></div>'.repeat((7 - (first.getDay() + len) % 7) % 7);   // משלים את השורה האחרונה
   $('#mGrid').innerHTML = h;
-  $('#mLegend').innerHTML = bannerKinds().filter(([k]) => show(k)).map(([, n, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
+  if ($('#mLegend')) $('#mLegend').innerHTML = bannerKinds().filter(([k]) => show(k)).map(([, n, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
   renderMonthDay();
 }
 function renderMonthDay() {
-  const box = $('#mDay'), dk = S.monSel; if (!dk) { box.innerHTML = ''; return; }
+  const box = $('#mDay'), dk = S.monSel; if (!box) return; if (!dk) { box.innerHTML = ''; return; }
   const d = parseIso(dk), hf = Heb.fmt(d.getFullYear(), d.getMonth() + 1, d.getDate()), pos = posOfDate(dk);
   const bs = dayBanners(dk);
   box.innerHTML = `<h4>יום ${DAY_NAMES[d.getDay()]} · ${esc(hf.text)}</h4><div class="sub">${d.getDate()} ${GREG[d.getMonth() + 1]} ${d.getFullYear()}</div>
