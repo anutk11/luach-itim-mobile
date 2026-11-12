@@ -1035,6 +1035,7 @@ function renderSettings() {
     <div class="sec">גוגל — יומן ואנשי קשר</div>
     <div id="setGoogle"></div>
 
+    ${(window.SETTINGS_EXTRA || []).map(x => { try { return x.html(); } catch (e) { return ''; } }).join('')}
     <div class="sec">קטגוריות אירועים</div>
     <p class="hint">אפשר להוסיף קטגוריות משלך — עם שם, אייקון, צבע ושדות משלך.</p>
     ${Object.entries(Ev.CATS).map(([k, c]) => c.custom
@@ -1081,6 +1082,7 @@ function renderSettings() {
   $('#setRem').onclick = openReminders;
   box.querySelectorAll('[data-cat]').forEach(b => b.onclick = () => Ev.openCatEditor(b.dataset.cat));
   $('#catAdd').onclick = () => Ev.openCatEditor(null);
+  (window.SETTINGS_EXTRA || []).forEach(x => { try { if (x.bind) x.bind(); } catch (e) { console.error(e); } });   // הרחבות (קטגוריות נוספות)
   DB.list().then(cals => {
     const el = $('#setCals'); if (!el || cals.length < 2) return;
     el.innerHTML = cals.map(c => `<button class="mitem" data-swc="${esc(c.id)}">${c.id === S.cal.id ? '✓ ' : '↔ '}${esc(c.name)} <small>(${esc(c.created || '')})</small></button>`).join('');
