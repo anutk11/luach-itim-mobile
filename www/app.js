@@ -885,7 +885,7 @@ function renderMonth() {
   const gr = first.getMonth() === last.getMonth() ? `${GREG[first.getMonth() + 1]} ${first.getFullYear()}`
     : `${GREG[first.getMonth() + 1]}${first.getFullYear() !== last.getFullYear() ? ' ' + first.getFullYear() : ''} – ${GREG[last.getMonth() + 1]} ${last.getFullYear()}`;
   $('#mTitle').innerHTML = `${esc(Heb.monthName(y, m))} ${esc(Heb.gematria(y % 1000))}<small>${esc(gr)}</small>`;
-  const maxB = window.innerWidth >= 700 ? 4 : 3;
+  const maxB = window.innerWidth >= 700 ? 4 : 3;   // שלושה באנרים בטלפון
   let h = DAY_LET.map((n, i) => `<div class="dn">${i === 6 ? 'שבת' : n}</div>`).join('') + '<div></div>'.repeat(first.getDay());
   for (let i = 0; i < len; i++) {
     const d = addDays(first, i), dk = iso(d), gd = d.getDate(), bs = dayBanners(dk, show);
@@ -894,6 +894,7 @@ function renderMonth() {
       bs.slice(0, maxB).map(b => `<span class="mb" style="background:${b.color}">${esc(b.s || b.t)}</span>`).join('') +
       (bs.length > maxB ? `<span class="mmore">+${bs.length - maxB}</span>` : '') + '</button>';
   }
+  h += '<div></div>'.repeat((7 - (first.getDay() + len) % 7) % 7);   // משלים את השורה האחרונה
   $('#mGrid').innerHTML = h;
   $('#mLegend').innerHTML = bannerKinds().filter(([k]) => show(k)).map(([, n, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(n)}</span>`).join('');
   renderMonthDay();

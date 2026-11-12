@@ -212,3 +212,21 @@ button.brow{cursor:pointer}
 .trow .mv:disabled{opacity:.3}
 .tlist{display:flex;flex-direction:column;gap:5px}
 .ok{color:#2E7D32;font-weight:700;font-size:18px;flex:none}
+
+/* ===== לוח חודשי צפוף (מסך קטן): ריבועים צמודים, באנרים מלבניים בשורה אחת ===== */
+.monthCard{padding:8px 4px}
+.mHead{margin:0 4px 6px}
+.mgrid{gap:1px;background:var(--border);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.mgrid > div{background:var(--alt)}
+.mgrid .dn{background:var(--surface);font-size:11px;padding:3px 0;font-weight:600}
+.mcell{min-height:60px;border:0;border-radius:0;padding:2px 2px 3px;gap:1px;background:var(--surface)}
+.mcell .mh{padding:0 1px}
+.mcell .mh b{font-size:14px;line-height:1.2}
+.mcell .mh small{font-size:9px}
+.mcell.sat{background:var(--alt)}
+.mcell.today{border:0;box-shadow:inset 0 0 0 2px var(--accent)}
+.mcell.sel{background:var(--accent-soft)}
+.mb{display:block;-webkit-line-clamp:unset;white-space:nowrap;text-overflow:clip;overflow:hidden;border-radius:2px;font-size:9.5px;line-height:13px;height:13px;padding:0 2px;text-align:center;font-weight:600}
+.mmore{font-size:9px;text-align:center}
+.banners .mb{height:auto;line-height:1.4;white-space:normal}
+@media (min-width:700px){.mcell{min-height:92px}.mb{font-size:11px;line-height:15px;height:15px}.mcell .mh b{font-size:17px}}
