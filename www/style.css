@@ -312,3 +312,23 @@ select{height:30px}
 .bdList{display:flex;flex-direction:column;gap:5px}
 .bdList .catrow span{flex:1;min-width:0}
 .bdList .dl{background:none;border:0;color:var(--muted);min-width:30px;font-size:15px;cursor:pointer}
+
+/* ===== גלגלת תאריך עברי ===== */
+.overlay.hw{z-index:40;align-items:center}
+.hwBox{background:var(--surface);border:1px solid var(--border);border-radius:22px;padding:14px;width:min(92vw,380px);box-shadow:0 12px 40px rgba(0,0,0,.25)}
+.hwTitle{font-weight:700;font-size:16px;text-align:center;margin-bottom:6px}
+.hwHead{display:flex;gap:6px;color:var(--muted);font-size:12px;text-align:center;margin-bottom:2px}
+.hwHead span{flex:1}
+.hwCols{position:relative;display:flex;gap:6px;height:200px;margin-bottom:12px}
+.hwCol{flex:1;overflow-y:scroll;scroll-snap-type:y mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;position:relative;z-index:1;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 30%,#000 70%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 30%,#000 70%,transparent)}
+.hwCol::-webkit-scrollbar{display:none}
+.hwPad{height:80px}
+.hwIt{height:40px;line-height:40px;text-align:center;scroll-snap-align:center;color:var(--muted);font-size:16px;cursor:pointer;white-space:nowrap}
+.hwIt.on{color:var(--text);font-weight:700;font-size:19px}
+.hwBand{position:absolute;left:0;right:0;top:80px;height:40px;border-radius:10px;background:var(--accent-soft);border:1px solid var(--accent);pointer-events:none}
+.hwBtn{flex:1;justify-content:flex-start;text-align:right;font-weight:600}
+.hwPrev{margin:0;color:var(--accent);font-weight:600}
+.hwPrev:empty{display:none}
+.bdList .age{color:#8E24AA}
+.bdList .nx{display:block;color:var(--muted);font-size:11px}

@@ -31,6 +31,48 @@ const Ev = (() => {
   const hebIso = (hm, hd, hy) => { const [y, m, d] = Heb.dateOfRd(Heb.toRd(hy, monthIn(hm, hy), hd)); return `${y}-${pad(m)}-${pad(d)}`; };
   const hebYearOf = dk => { const d = parseIso(dk); return Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()).y; };
 
+  /* --- גלגלת לבחירת תאריך עברי (יום / חודש / שנה) --- */
+  function hebWheel(init, done) {
+    let ov = document.getElementById('hwOv');
+    if (!ov) { ov = document.createElement('div'); ov.id = 'hwOv'; ov.className = 'overlay hw'; document.body.appendChild(ov); }
+    const IH = 40, y0 = hebYearOf(todayIso());
+    const days = Array.from({ length: 30 }, (_, i) => [i + 1, Heb.gematria(i + 1)]);
+    const years = [[0, 'ללא שנה']].concat(Array.from({ length: y0 + 1 - 5660 + 1 }, (_, i) => { const y = y0 + 1 - i; return [y, Heb.gematria(y % 1000)]; }));
+    const col = (id, items) => `<div class="hwCol" id="${id}"><div class="hwPad"></div>${items.map(([v, t]) => `<div class="hwIt" data-v="${v}">${t}</div>`).join('')}<div class="hwPad"></div></div>`;
+    ov.innerHTML = `<div class="hwBox"><div class="hwTitle">${esc(init.title || 'בחר תאריך עברי')}</div>
+      <div class="hwHead"><span>יום</span><span>חודש</span><span>שנה</span></div>
+      <div class="hwCols"><div class="hwBand"></div>${col('hwD', days)}${col('hwM', HEB_MONTHS)}${col('hwY', years)}</div>
+      <div class="gact"><button class="btn" id="hwX">ביטול</button><button class="btn primary go" id="hwOk">בחירה</button></div></div>`;
+    ov.hidden = false;
+    const its = c => c.querySelectorAll('.hwIt');
+    const idx = c => Math.max(0, Math.min(its(c).length - 1, Math.round(c.scrollTop / IH)));
+    const mark = c => { const i = idx(c); its(c).forEach((e, k) => e.classList.toggle('on', k === i)); };
+    const setTo = (id, v) => { const c = document.getElementById(id); let i = [...its(c)].findIndex(e => e.dataset.v === String(v)); if (i < 0) i = 0; c.scrollTop = i * IH; mark(c); };
+    ['hwD', 'hwM', 'hwY'].forEach(id => {
+      const c = document.getElementById(id);
+      c.onscroll = () => mark(c);
+      c.onclick = e => { const it = e.target.closest('.hwIt'); if (it) c.scrollTo({ top: [...its(c)].indexOf(it) * IH, behavior: 'smooth' }); };
+    });
+    requestAnimationFrame(() => { setTo('hwD', init.d || 1); setTo('hwM', init.m || '7'); setTo('hwY', init.y || 0); });
+    const pick = id => { const c = document.getElementById(id); return its(c)[idx(c)].dataset.v; };
+    const close = () => { ov.hidden = true; };
+    $('#hwX').onclick = close;
+    ov.onclick = e => { if (e.target === ov) close(); };
+    $('#hwOk').onclick = () => { const r = { d: +pick('hwD'), m: pick('hwM'), y: +pick('hwY') || null }; close(); done(r); };
+  }
+  const fmtG = dk => dk ? dk.split('-').reverse().map(Number).join('/') : '';
+  // "השנה: 15/3/2027 · יום הולדת 25" — כדי לראות מה יוצא בלועזי
+  function bdayPreview(hd, hm, hy) {
+    if (!hd || !hm) return '';
+    const t = todayIso(), y0 = hebYearOf(t), out = [];
+    for (let y = y0; y < y0 + 3 && out.length < 2; y++) {
+      if (hy && y < hy) continue;
+      const d = hebIso(hm, hd, y); if (d < t) continue;
+      out.push(`${out.length ? 'שנה אחריה' : 'הבא'}: ${fmtG(d)}${hy ? ` (יום הולדת ${y - hy})` : ''}`);
+    }
+    return out.join(' · ');
+  }
+
   /* --- קטגוריות --- */
   const noteBox = ev => `<textarea id="eNote" class="evnote" rows="3" placeholder="הערות">${esc(ev.note || '')}</textarea>`;
   const dated = {                                           // התנהגות משותפת לאירוע עם תאריך לועזי קבוע
@@ -57,8 +99,10 @@ const Ev = (() => {
     birthday: {
       label: 'יום הולדת', plural: 'ימי הולדת', icon: '🎂', color: '#8E24AA',
       hebText: ev => `${Heb.gematria(ev.hd)} ${monthLabel(ev.hm)}`,
-      short: ev => '🎂 ' + (ev.name || ''),
-      title(ev, hy) { const age = ev.hy && hy ? hy - ev.hy : 0; return `יום הולדת ${ev.name || ''}` + (age > 0 ? ` (${age})` : ''); },
+      short: ev => { const t = todayIso(), y = hebYearOf(t); let a = ev.hy ? y - ev.hy : 0; if (a > 0 && hebIso(ev.hm, ev.hd, y) < t) a++; return '🎂 ' + (ev.name || '') + (a > 0 ? ' ' + a : ''); },
+      // "יום הולדת 25 למשה" — הגיל שהוא נהיה (כשידועה שנת הלידה)
+      title(ev, hy) { const age = ev.hy && hy ? hy - ev.hy : 0; return age > 0 ? `יום הולדת ${age} ל${ev.name || ''}` : `יום הולדת ל${ev.name || ''}`; },
+      nextAge(ev) { if (!ev.hy) return 0; const o = this.occ(ev); return o.length ? o[0].y - ev.hy : 0; },
       on(ev, dk, h) {
         if (ev.hy && h.y < ev.hy) return null;
         return hebIso(ev.hm, ev.hd, h.y) === dk ? { title: this.title(ev, h.y), sub: [this.hebText(ev), ev.note].filter(Boolean).join(' · ') } : null;
@@ -78,9 +122,10 @@ const Ev = (() => {
         const months = HEB_MONTHS.map(([k, n]) => `<option value="${k}" ${ev.hm === k ? 'selected' : ''}>${n}</option>`).join('');
         return `
         <div class="gsel"><label>שם</label><input id="eName" type="text" value="${esc(ev.name || '')}">${native() ? '<button class="btn sm pick" id="ePick">אנשי קשר</button>' : ''}</div>
-        <div class="gsel"><label>תאריך</label><select id="eHd">${days}</select><select id="eHm">${months}</select></div>
-        <div class="gsel w"><label>שנת לידה</label><input id="eHy" type="number" min="5600" max="6000" placeholder="עברית, במספר — למשל 5763 (לא חובה)" value="${ev.hy || ''}"></div>
-        <h4 class="fh">לא ידוע התאריך העברי? אפשר לחשב מהלועזי</h4>
+        <div class="gsel"><label>תאריך עברי</label><button class="btn hwBtn" id="eWheel" type="button"></button></div>
+        <div hidden><select id="eHd">${days}</select><select id="eHm">${months}</select><input id="eHy" type="number" value="${ev.hy || ''}"></div>
+        <p class="hint hwPrev" id="ePrev"></p>
+        <h4 class="fh">או לפי התאריך הלועזי — יומר לעברי, וכל שנה יחושב מחדש</h4>
         <div class="gsel"><label>לועזי</label><input id="eG" type="date"></div>
         <div class="optrow"><div>נולד אחרי השקיעה<small>התאריך העברי הוא של היום שאחרי</small></div><label class="sw"><input type="checkbox" id="eNight"><span></span></label></div>
         <div class="optrow" id="eCRow" ${ev.contact ? '' : 'hidden'}><div>לרשום את התאריך העברי גם באיש הקשר<small id="eCName">${esc(ev.contact ? ev.contact.name : '')}</small></div>
@@ -88,12 +133,22 @@ const Ev = (() => {
         ${noteBox(ev)}`;
       },
       bind(ev) {
+        const show = () => {
+          const d = +val('#eHd'), m = val('#eHm'), y = +val('#eHy');
+          $('#eWheel').textContent = '📅 ' + `${Heb.gematria(d)} ${monthLabel(m)}${y ? ' ' + Heb.gematria(y % 1000) : ''}`;
+          $('#ePrev').textContent = bdayPreview(d, m, y || null);
+        };
         const calc = () => {
           const g = val('#eG'); if (!g) return;
           const d = addDays(parseIso(g), $('#eNight').checked ? 1 : 0), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate());
-          $('#eHd').value = h.d; $('#eHm').value = codeOf(h); $('#eHy').value = h.y;
+          $('#eHd').value = h.d; $('#eHm').value = codeOf(h); $('#eHy').value = h.y; show();
         };
-        $('#eG').onchange = calc; $('#eNight').onchange = calc;
+        ev._calc = calc;
+        $('#eG').onchange = calc; $('#eG').oninput = calc; $('#eNight').onchange = calc;
+        $('#eWheel').onclick = () => hebWheel({ d: +val('#eHd'), m: val('#eHm'), y: +val('#eHy') || 0 }, r => {
+          $('#eHd').value = r.d; $('#eHm').value = r.m; $('#eHy').value = r.y || ''; $('#eG').value = ''; show();
+        });
+        show();
         if ($('#ePick')) $('#ePick').onclick = () => {
           window.__contact = c => {
             if (!$('#eName')) return;
@@ -108,6 +163,8 @@ const Ev = (() => {
         };
       },
       read(ev) {
+        if (val('#eG') && ev._calc) ev._calc();             // תאריך לועזי שהוקלד — הופך לעברי גם אם לא יצאו מהשדה
+        delete ev._calc;
         ev.name = val('#eName'); ev.hd = +val('#eHd'); ev.hm = val('#eHm'); ev.note = val('#eNote');
         const y = +val('#eHy'); ev.hy = y >= 5600 && y <= 6000 ? y : null;
         ev.toContact = !!(ev.contact && $('#eToC') && $('#eToC').checked);
@@ -413,5 +470,5 @@ const Ev = (() => {
     withPerm('contacts', () => { try { native().pickContact(); } catch (e) { toast('לא ניתן לפתוח את אנשי הקשר'); } });
   }
   const hasContacts = () => !!native();
-  return { HEB_MONTHS, pickContact, hasContacts, newId, writeContact, openCatEditor, registerCustom, ALERTS, alertLabel, alertDefault, alertOptions, CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
+  return { hebWheel, bdayPreview, HEB_MONTHS, pickContact, hasContacts, newId, writeContact, openCatEditor, registerCustom, ALERTS, alertLabel, alertDefault, alertOptions, CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
 })();

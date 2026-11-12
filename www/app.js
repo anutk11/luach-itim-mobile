@@ -1145,30 +1145,42 @@ function birthdaySection(keep) {
   const n = list().length;
   const today = iso(new Date());
   const inDays = d => { if (!d) return ''; const k = Math.round((parseIso(d) - parseIso(today)) / 864e5); return k === 0 ? 'היום' : k === 1 ? 'מחר' : `בעוד ${k} ימים`; };
-  const rows = () => list().map(({ ev, nx }) => `<div class="catrow"><span>🎂 <b>${esc(ev.name || '')}</b> · ${esc(C.hebText(ev))}${ev.hy ? ' ' + esc(Heb.gematria(ev.hy % 1000)) : ''}</span><small>${inDays(nx)}</small>
-      <button class="dl" data-bed="${esc(ev.id)}" aria-label="עריכה">✎</button><button class="dl" data-bdel="${esc(ev.id)}" aria-label="מחק">✕</button></div>`).join('') || '<div class="muted">אין עדיין ימי הולדת</div>';
+  const rows = () => list().map(({ ev, nx }) => { const a = C.nextAge(ev); return `<div class="catrow"><span>🎂 <b>${esc(ev.name || '')}</b> · ${esc(C.hebText(ev))}${a > 0 ? ` · <b class="age">יום הולדת ${a}</b>` : ''}<small class="nx">${nx ? nx.split('-').reverse().map(Number).join('/') + ' · ' : ''}${inDays(nx)}</small></span>
+      <button class="dl" data-bed="${esc(ev.id)}" aria-label="עריכה">✎</button><button class="dl" data-bdel="${esc(ev.id)}" aria-label="מחק">✕</button></div>`; }).join('') || '<div class="muted">אין עדיין ימי הולדת</div>';
   return { id: 'bdays', icon: '🎂', title: 'ימי הולדת', sub: n ? (n === 1 ? 'יום הולדת אחד' : n + ' ימי הולדת') + ' · הוספה מהירה' : 'הוספה מהירה',
     html: () => `<p class="hint">ממלאים שם ותאריך עברי ולוחצים "הוסף" — בלי לחפש את היום בלוח. אפשר להוסיף כמה ברצף.</p>
       <div class="bdForm">
         <div class="gsel"><label>שם</label><input id="bdName" type="text" placeholder="שם">${Ev.hasContacts() ? '<button class="btn sm" id="bdPick" style="flex:none">אנשי קשר</button>' : ''}</div>
-        <div class="gsel"><label>תאריך</label><select id="bdD">${Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}">${Heb.gematria(i + 1)}</option>`).join('')}</select>
-          <select id="bdM">${Ev.HEB_MONTHS.map(([k, nm]) => `<option value="${k}">${nm}</option>`).join('')}</select></div>
-        <div class="gsel"><label>שנה</label><input id="bdY" type="number" min="5600" max="6000" placeholder="לא חובה — למשל 5763"></div>
+        <div class="gsel"><label>תאריך עברי</label><button class="btn hwBtn" id="bdWheel" type="button"></button></div>
+        <div hidden><select id="bdD">${Array.from({ length: 30 }, (_, i) => `<option value="${i + 1}">${Heb.gematria(i + 1)}</option>`).join('')}</select>
+          <select id="bdM">${Ev.HEB_MONTHS.map(([k, nm]) => `<option value="${k}">${nm}</option>`).join('')}</select><input id="bdY" type="number"></div>
         <div class="gsel"><label>או לועזי</label><input id="bdG" type="date"></div>
+        <p class="hint hwPrev" id="bdPrev"></p>
         <button class="btn primary go" id="bdAdd">➕ הוסף יום הולדת</button>
       </div>
       <div class="sec">כל ימי ההולדת</div>
       <div id="bdList" class="bdList">${rows()}</div>`,
     bind: () => {
       let contact = null;
-      const fromGreg = g => { const d = parseIso(g), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()); $('#bdD').value = h.d; $('#bdM').value = Ev.codeOf(h); $('#bdY').value = h.y; };
-      $('#bdG').onchange = e => { if (e.target.value) fromGreg(e.target.value); };
+      const show = () => {
+        const d = +$('#bdD').value, m = $('#bdM').value, y = +$('#bdY').value;
+        const ml = (Ev.HEB_MONTHS.find(x => x[0] === m) || ['', ''])[1];
+        $('#bdWheel').textContent = '📅 ' + `${Heb.gematria(d)} ${ml}${y ? ' ' + Heb.gematria(y % 1000) : ''}`;
+        $('#bdPrev').textContent = Ev.bdayPreview(d, m, y || null);
+      };
+      const fromGreg = g => { const d = parseIso(g), h = Heb.fromGreg(d.getFullYear(), d.getMonth() + 1, d.getDate()); $('#bdD').value = h.d; $('#bdM').value = Ev.codeOf(h); $('#bdY').value = h.y; show(); };
+      $('#bdG').onchange = $('#bdG').oninput = e => { if (e.target.value) fromGreg(e.target.value); };
+      $('#bdWheel').onclick = () => Ev.hebWheel({ d: +$('#bdD').value, m: $('#bdM').value, y: +$('#bdY').value || 0 }, r => {
+        $('#bdD').value = r.d; $('#bdM').value = r.m; $('#bdY').value = r.y || ''; $('#bdG').value = ''; show();
+      });
+      show();
       if ($('#bdPick')) $('#bdPick').onclick = () => Ev.pickContact(c => {
         $('#bdName').value = c.name; contact = { name: c.name, uri: c.uri };
         if (/^\d{4}-\d{2}-\d{2}$/.test(c.bday || '')) { $('#bdG').value = c.bday; fromGreg(c.bday); toast('התאריך העברי חושב מיום ההולדת של איש הקשר'); }
       });
       $('#bdAdd').onclick = async () => {
         const name = $('#bdName').value.trim(); if (!name) { toast('חסר שם'); $('#bdName').focus(); return; }
+        if ($('#bdG').value) fromGreg($('#bdG').value);                  // לועזי שהוקלד — תמיד נשמר כעברי
         const y = +$('#bdY').value;
         const ev = { id: Ev.newId(), cat: 'birthday', name, hd: +$('#bdD').value, hm: $('#bdM').value, hy: y >= 5600 && y <= 6000 ? y : null };
         if (contact && contact.name === name) { ev.contact = contact; ev.toContact = true; }
@@ -1177,7 +1189,7 @@ function birthdaySection(keep) {
         Ev.changed();
         if (ev.toContact) Ev.writeContact(ev);
         toast(`נוסף: ${name} — ${C.hebText(ev)}`);
-        contact = null; $('#bdName').value = ''; $('#bdY').value = ''; $('#bdG').value = '';
+        contact = null; $('#bdName').value = ''; $('#bdY').value = ''; $('#bdG').value = ''; show();
         $('#bdList').innerHTML = rows(); $('#bdName').focus();
       };
       $('#bdList').onclick = async e => {
