@@ -293,3 +293,22 @@ select{height:30px}
 .stp{display:flex;flex-direction:column;gap:9px}
 .stp[hidden]{display:none}
 @media (max-width:899px){ #vDay.st-times .dayLayout .side{display:none} }
+
+/* ===== הגדרות בסגנון אנדרואיד: רשימת קטגוריות ===== */
+.setList{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:16px;overflow:hidden;background:var(--glass-s)}
+.setItem{display:flex;align-items:center;gap:12px;padding:12px 14px;border:0;border-bottom:1px solid var(--border);background:transparent;color:var(--text);font:inherit;text-align:right;cursor:pointer}
+.setItem:last-child{border-bottom:0}
+.setItem:active{background:var(--accent-soft)}
+.setItem i{font-style:normal;font-size:20px;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:12px;background:var(--accent-soft);flex:none}
+.setItem span{flex:1;min-width:0;display:flex;flex-direction:column}
+.setItem b{font-size:15px;font-weight:600}
+.setItem small{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.setItem em{font-style:normal;color:var(--muted);font-size:20px}
+.setHead{display:flex;align-items:center;gap:10px;margin-bottom:4px}
+.setHead h3{margin:0;flex:1}
+.setHead .btn{flex:none}
+.bdForm{display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--border);border-radius:14px;background:var(--glass-s)}
+.bdForm select{flex:1;min-width:0}
+.bdList{display:flex;flex-direction:column;gap:5px}
+.bdList .catrow span{flex:1;min-width:0}
+.bdList .dl{background:none;border:0;color:var(--muted);min-width:30px;font-size:15px;cursor:pointer}

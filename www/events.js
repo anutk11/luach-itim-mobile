@@ -403,5 +403,15 @@ const Ev = (() => {
     draw();
   }
 
-  return { openCatEditor, registerCustom, ALERTS, alertLabel, alertDefault, alertOptions, CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
+  // בחירת איש קשר (עם בקשת הרשאה) — לשימוש גם מדף ההגדרות
+  function pickContact(cb) {
+    window.__contact = c => {
+      if (!c) return;
+      if (!c.name) { toast('לא הצלחתי לקרוא את איש הקשר — צריך לאשר לאפליקציה גישה לאנשי הקשר', 4500); return; }
+      cb(c);
+    };
+    withPerm('contacts', () => { try { native().pickContact(); } catch (e) { toast('לא ניתן לפתוח את אנשי הקשר'); } });
+  }
+  const hasContacts = () => !!native();
+  return { HEB_MONTHS, pickContact, hasContacts, newId, writeContact, openCatEditor, registerCustom, ALERTS, alertLabel, alertDefault, alertOptions, CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
 })();
