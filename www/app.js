@@ -143,8 +143,18 @@ function selectDay(i) {
   if (S.tab === 'vDay') renderDay(); else refreshFrames();
 }
 let noteBind = null;
+// דף היום מחולק לשניים: זמנים / הלכות ועוד (נזכר בין פתיחות)
+function setDayTab(t) {
+  S.dayTab = t === 'info' ? 'info' : 'times'; lsSet('dayTab', S.dayTab);
+  $$('#daySubTabs button').forEach(b => b.classList.toggle('on', b.dataset.st === S.dayTab));
+  $$('#vDay .stp').forEach(p => p.hidden = p.dataset.p !== S.dayTab);
+  $('#vDay').classList.toggle('st-times', S.dayTab === 'times');
+}
+$('#daySubTabs').onclick = e => { const b = e.target.closest('[data-st]'); if (b) { setDayTab(b.dataset.st); $('#vDay').scrollTop = 0; } };
 function renderDay() {
   const c = S.cal, w = c.weeks[S.week];
+  if (S.hl) S.dayTab = 'info';                                   // תוצאת חיפוש — ההלכות והמנהגים בדף השני
+  setDayTab(S.dayTab || lsGet('dayTab', 'times'));
   renderChips();
   const d = dayDate(w, S.day), h = Heb.fmt(d.getFullYear(), d.getMonth() + 1, d.getDate());
   $('#dayTitle').textContent = `יום ${DAY_NAMES[S.day]} · ${h.text}`;
@@ -1114,6 +1124,6 @@ function renderSettings() {
 window.__open = what => {
   if (!S.cal) return;
   closeSheet(); closeSearch();
-  const p = todayPos(); S.hl = null; goto(p[0], p[1], 'vDay');
+  const p = todayPos(); S.hl = null; S.dayTab = 'times'; goto(p[0], p[1], 'vDay');
   setTimeout(() => { const g = $('#timesGrid'); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 120);
 };
