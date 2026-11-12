@@ -69,6 +69,16 @@ final class ContactsHelper {
         return o.toString();
     }
 
+    /** מוחק מכל אנשי הקשר את ה"אירועים" בתווית "יום הולדת עברי…" שנכתבו בגרסה קודמת (בגוגל הם חזרו לפי לועזי). מחזיר כמה נמחקו, או -1 */
+    static int clearHebEvents(Context c) {
+        try {
+            return c.getContentResolver().delete(Data.CONTENT_URI, Data.MIMETYPE + "=? AND " + Event.LABEL + " LIKE ?",
+                    new String[]{Event.CONTENT_ITEM_TYPE, LABEL_PREFIX + "%"});
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     static String setHebBirthday(Context c, String contactUri, String label, String isoDate) {
         try {
             ContentResolver cr = c.getContentResolver();
@@ -91,14 +101,24 @@ final class ContactsHelper {
             }
             if (raw < 0) return "notfound";
 
+            // תאריך שנשמר כ"אירוע" באיש הקשר חוזר בגוגל כל שנה באותו תאריך לועזי — לא נכון ליום הולדת עברי.
+            // לכן מוחקים אירוע כזה (אם נשאר מגרסה קודמת) וכותבים את התאריך העברי בהערות של איש הקשר.
             cr.delete(Data.CONTENT_URI, Data.RAW_CONTACT_ID + "=? AND " + Data.MIMETYPE + "=? AND " + Event.LABEL + " LIKE ?",
                     new String[]{String.valueOf(raw), Event.CONTENT_ITEM_TYPE, LABEL_PREFIX + "%"});
+            String noteMime = ContactsContract.CommonDataKinds.Note.CONTENT_ITEM_TYPE, noteCol = ContactsContract.CommonDataKinds.Note.NOTE;
+            long noteId = -1; String old = "";
+            try (Cursor cur = cr.query(Data.CONTENT_URI, new String[]{Data._ID, noteCol},
+                    Data.RAW_CONTACT_ID + "=? AND " + Data.MIMETYPE + "=?", new String[]{String.valueOf(raw), noteMime}, null)) {
+                if (cur != null && cur.moveToFirst()) { noteId = cur.getLong(0); old = cur.getString(1) == null ? "" : cur.getString(1); }
+            }
+            StringBuilder sb = new StringBuilder();
+            for (String line : old.split("\n")) if (!line.trim().isEmpty() && !line.startsWith(LABEL_PREFIX)) sb.append(line).append('\n');
+            sb.append(label);
             ContentValues v = new ContentValues();
+            v.put(noteCol, sb.toString());
+            if (noteId >= 0) return cr.update(android.content.ContentUris.withAppendedId(Data.CONTENT_URI, noteId), v, null, null) > 0 ? "ok" : "err";
             v.put(Data.RAW_CONTACT_ID, raw);
-            v.put(Data.MIMETYPE, Event.CONTENT_ITEM_TYPE);
-            v.put(Event.START_DATE, isoDate);
-            v.put(Event.TYPE, Event.TYPE_CUSTOM);
-            v.put(Event.LABEL, label);
+            v.put(Data.MIMETYPE, noteMime);
             return cr.insert(Data.CONTENT_URI, v) != null ? "ok" : "err";
         } catch (SecurityException e) {
             return "perm";

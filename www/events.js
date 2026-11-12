@@ -128,7 +128,7 @@ const Ev = (() => {
         <h4 class="fh">או לפי התאריך הלועזי — יומר לעברי, וכל שנה יחושב מחדש</h4>
         <div class="gsel"><label>לועזי</label><input id="eG" type="date"></div>
         <div class="optrow"><div>נולד אחרי השקיעה<small>התאריך העברי הוא של היום שאחרי</small></div><label class="sw"><input type="checkbox" id="eNight"><span></span></label></div>
-        <div class="optrow" id="eCRow" ${ev.contact ? '' : 'hidden'}><div>לרשום את התאריך העברי גם באיש הקשר<small id="eCName">${esc(ev.contact ? ev.contact.name : '')}</small></div>
+        <div class="optrow" id="eCRow" ${ev.contact ? '' : 'hidden'}><div>לרשום את התאריך העברי בהערות של איש הקשר<small id="eCName">${esc(ev.contact ? ev.contact.name : '')}</small></div>
           <label class="sw"><input type="checkbox" id="eToC" ${ev.toContact ? 'checked' : ''}><span></span></label></div>
         ${noteBox(ev)}`;
       },
@@ -278,6 +278,7 @@ const Ev = (() => {
     try { S.customCats = (await DB.kvGet('customcats')) || []; } catch (e) { S.customCats = []; }
     registerCustom();
     try { S.events = (await DB.evAll()) || []; } catch (e) { S.events = []; }
+    setTimeout(() => { try { cleanContactsOnce(false); } catch (e) {} }, 2500);
     try { const g = await DB.kvGet('gsync'); if (g) S.gsync = Object.assign({ calId: '', cats: {} }, g); } catch (e) {}
   }
   function on(dk) {
@@ -369,12 +370,26 @@ const Ev = (() => {
   }
 
   /* --- אנשי קשר --- */
-  function writeContact(ev) {
+  // ניקוי חד-פעמי: גרסה קודמת שמרה את התאריך העברי כ"אירוע" באיש הקשר, וגוגל הציג אותו כל שנה באותו תאריך לועזי
+  function cleanContactsOnce(force) {
+    const n = native(); if (!n || typeof n.clearContactHebEvents !== 'function') return;
+    let done = false; try { done = localStorage.getItem('ctClean1') === '1'; } catch (e) {}
+    if (done && !force) return;
+    if (!n.hasPerm('contacts')) { if (force) withPerm('contacts', ok => { if (ok) cleanContactsOnce(true); }); return; }
+    const k = n.clearContactHebEvents();
+    try { localStorage.setItem('ctClean1', '1'); } catch (e) {}
+    if (k > 0) toast(`הוסרו ${k} תאריכים עבריים ישנים מאנשי הקשר (בגוגל הם הופיעו בתאריך לועזי קבוע). ימי ההולדת עצמם נשארים ביומן.`, 6000);
+    else if (force) toast(k === 0 ? 'אין מה לנקות — אנשי הקשר נקיים' : 'הניקוי נכשל', 3500);
+    // התאריך העברי עובר להערות של איש הקשר
+    for (const ev of S.events) if (ev.cat === 'birthday' && ev.toContact && ev.contact) writeContact(ev, true);
+  }
+  function writeContact(ev, quiet) {
     withPerm('contacts', ok => {
       if (!ok) { toast('אין הרשאה לאנשי הקשר — התאריך לא נרשם באיש הקשר', 4000); return; }
       const c = CATS.birthday;
       const date = ev.hy ? hebIso(ev.hm, ev.hd, ev.hy) : (c.next(ev) || todayIso());
-      let r = 'err'; try { r = native().setContactHebBirthday(ev.contact.uri, `${CONTACT_LABEL} · ${c.hebText(ev)}`, date); } catch (e) {}
+      let r = 'err'; try { r = native().setContactHebBirthday(ev.contact.uri, `${CONTACT_LABEL}: ${c.hebText(ev)}${ev.hy ? ' ' + Heb.gematria(ev.hy % 1000) : ''}`, date); } catch (e) {}
+      if (quiet) return;
       toast(r === 'ok' ? `התאריך העברי נרשם אצל ${ev.contact.name}` : 'לא הצלחתי לרשום את התאריך באיש הקשר', 3500);
     });
   }
@@ -442,8 +457,10 @@ const Ev = (() => {
         <div class="ginfo" id="sInfo">${esc(statusText())}</div>`}
         <div class="gact" style="margin-top:12px">${inline ? '' : '<button class="btn" id="sClose">סגור</button>'}${perm ? '<button class="btn" id="sClear" style="color:#d33">הסר הכל מהיומן</button><button class="btn primary go" id="sNow">עדכן עכשיו</button>' : ''}</div>
         ${n ? `<div class="optrow" style="margin-top:10px"><div>👥 אנשי קשר<small>${cperm ? 'יש גישה — אפשר לבחור ימי הולדת מאנשי הקשר ולרשום בהם תאריך עברי' : 'אין גישה עדיין'}</small></div>
-          ${cperm ? '<span class="ok">✓</span>' : '<button class="btn sm" id="sCPerm">אפשר גישה</button>'}</div>` : ''}`;
+          ${cperm ? '<span class="ok">✓</span>' : '<button class="btn sm" id="sCPerm">אפשר גישה</button>'}</div>
+        <button class="mitem" id="sCClean">🧹 נקה מאנשי הקשר תאריכים עבריים ישנים (מגרסה קודמת)</button>` : ''}`;
       if ($('#sClose')) $('#sClose').onclick = closeSheet;
+      if ($('#sCClean')) $('#sCClean').onclick = () => cleanContactsOnce(true);
       if ($('#sCPerm')) $('#sCPerm').onclick = () => withPerm('contacts', ok => { if (!ok) toast('לא ניתנה הרשאה לאנשי הקשר'); draw(); });
       if ($('#sPerm')) $('#sPerm').onclick = () => withPerm('calendar', ok => { if (!ok) toast('לא ניתנה הרשאה ליומן'); draw(); });
       if ($('#sCal')) $('#sCal').onchange = e => { g.calId = e.target.value; save(); if (g.calId) sync(true); };

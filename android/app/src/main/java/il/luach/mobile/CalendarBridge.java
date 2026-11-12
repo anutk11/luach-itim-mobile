@@ -44,6 +44,12 @@ public class CalendarBridge {
         act.runOnUiThread(act::pickContact);
     }
 
+    /** ניקוי "יום הולדת עברי" שנשמר כאירוע באנשי הקשר בגרסה קודמת; מחזיר כמה נמחקו או -1 */
+    @JavascriptInterface
+    public int clearContactHebEvents() {
+        return ContactsHelper.clearHebEvents(act);
+    }
+
     /** רושם באיש הקשר תאריך בתווית "יום הולדת עברי…"; מחזיר "ok" / "perm" / "notfound" / "err" */
     @JavascriptInterface
     public String setContactHebBirthday(String contactUri, String label, String isoDate) {
