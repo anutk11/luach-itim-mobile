@@ -65,6 +65,13 @@ public class ReminderBridge {
         act.runOnUiThread(() -> act.setBars(hex, darkIcons));
     }
 
+    /** אם האפליקציה נפתחה מהחלונית של האריח — איזה דף לפתוח ("day"), אחרת ריק */
+    @JavascriptInterface
+    public String takeLaunch() {
+        String o = act.takeLaunch();
+        return o == null ? "" : o;
+    }
+
     /** זמני כל הימים (JSON) לאריח ולחלון הקופץ */
     @JavascriptInterface
     public void setTileData(String json) {

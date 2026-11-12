@@ -2,265 +2,214 @@ package il.luach.mobile;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.Outline;
-import android.graphics.Shader;
 import android.graphics.Typeface;
-import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewOutlineProvider;
-import android.view.Window;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import org.json.JSONObject;
 
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import java.util.Locale;
 
-/** החלון הקופץ של האריח: תאריך עברי, ורשימת זמני היום (הזמן הבא מודגש) — בעיצוב השיש של התוכנה במחשב. */
+/**
+ * החלון הקופץ של האריח — חלונית קטנה באמצע המסך:
+ * הזמן הקרוב (מבין הזמנים שנבחרו בהגדרות), השעה שלו, שעון ספירה לאחור, הזמן שאחריו,
+ * וכפתור שפותח את האפליקציה בדף זמני היום. לחיצה מחוץ לחלונית סוגרת.
+ * בנוי בכוונה פשוט: צבעים אחידים, בלי תמונות ובלי חלון "צף" (בשיאומי חלון צף נפתח לפעמים ריק).
+ */
 public class PopupActivity extends Activity {
-    private int cText, cSoft, cMuted, cBorder, cAccent, cAccentSoft, cGlassS;
+    private final Handler tick = new Handler(Looper.getMainLooper());
     private float dp;
+    private int cText, cMuted, cSurface, cBorder, cAccent, cAccentSoft;
+    private TextView vLabel, vTime, vWhen, vCount, vAfter, vHead;
+    private TileData.Next next;
+
+    private final Runnable every = new Runnable() {
+        @Override public void run() {
+            updateCountdown();
+            tick.postDelayed(this, 1000 - (System.currentTimeMillis() % 1000));
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setFinishOnTouchOutside(true);
         dp = getResources().getDisplayMetrics().density;
+        readColors();
         try {
-            build();
-        } catch (Throwable t) {                                  // במקום חלון ריק/קריסה: מציגים מה השתבש
-            TextView tv = new TextView(this);
-            tv.setText("לא ניתן להציג את זמני היום.\nפתח את האפליקציה פעם אחת ונסה שוב.\n\n" + t);
-            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-            tv.setTextColor(Color.BLACK);
+            setContentView(build());
+        } catch (Throwable t) {                                   // לעולם לא חלון ריק: מציגים מה השתבש
+            TextView tv = text("לא ניתן להציג את הזמנים.\n" + t, 14, Color.BLACK, false);
             tv.setBackgroundColor(Color.WHITE);
             tv.setPadding(px(20), px(18), px(20), px(18));
-            tv.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-            show(tv);
+            setContentView(wrap(tv));
         }
+        getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
     }
 
-    private void build() {
+    @Override protected void onResume() { super.onResume(); refresh(); tick.post(every); }
+    @Override protected void onPause() { super.onPause(); tick.removeCallbacks(every); }
 
-        JSONObject cfg = TileData.cfg(this);
-        boolean dark = cfg.optBoolean("dark", false);
-        cText = parse(cfg.optString("text", dark ? "#E6E9F0" : "#25221E"));
-        cSoft = parse(cfg.optString("soft", dark ? "#BDC4D2" : "#4A453E"));
-        cMuted = parse(cfg.optString("muted", dark ? "#8790A2" : "#8A847A"));
-        cBorder = parse(cfg.optString("bs", dark ? "#394155" : "#C8C3B9"));
-        cAccent = parse(cfg.optString("accent", dark ? "#7C98F5" : "#3B5BDB"));
-        cAccentSoft = parse(cfg.optString("accentSoft", dark ? "rgba(124, 152, 245, 0.16)" : "#EDF1FD"));
-        cGlassS = parse(cfg.optString("glassS", dark ? "rgba(34, 40, 54, 0.92)" : "rgba(255, 255, 255, 0.92)"));
-        int surface = parse(cfg.optString("surface", dark ? "#1A1F2A" : "#F8F7F4"));
+    /* ---------- בנייה ---------- */
 
+    private View build() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
         card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        card.setPadding(px(20), px(18), px(20), px(16));
-        card.setBackground(marble(dark, surface));
-        card.setClipToOutline(true);
-        card.setOutlineProvider(new ViewOutlineProvider() {
-            @Override public void getOutline(View v, Outline o) { o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), 22 * dp); }
-        });
-        card.setElevation(16 * dp);
+        card.setPadding(px(22), px(18), px(22), px(18));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(cSurface);
+        bg.setCornerRadius(px(26));
+        bg.setStroke(Math.max(1, px(1)), cBorder);
+        card.setBackground(bg);
+        card.setElevation(px(14));
+        card.setClickable(true);                                  // לחיצה על החלונית לא סוגרת
 
+        vHead = text("", 13, cMuted, false);
+        vLabel = text("", 21, cText, true);
+        vLabel.setPadding(0, px(10), 0, 0);
+        vTime = text("", 48, cAccent, true);
+        vTime.setIncludeFontPadding(false);
+        vWhen = text("", 13, cMuted, false);
+        vCount = text("", 20, cText, true);
+        vCount.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+        GradientDrawable cb = new GradientDrawable();
+        cb.setColor(cAccentSoft);
+        cb.setCornerRadius(px(14));
+        vCount.setBackground(cb);
+        vCount.setPadding(px(16), px(6), px(16), px(6));
+        vAfter = text("", 13, cMuted, false);
+        vAfter.setPadding(0, px(12), 0, 0);
+
+        TextView open = text("פתח את זמני היום באפליקציה", 15, Color.WHITE, true);
+        GradientDrawable ob = new GradientDrawable();
+        ob.setColor(cAccent);
+        ob.setCornerRadius(px(16));
+        open.setBackground(ob);
+        open.setPadding(px(18), px(11), px(18), px(11));
+        open.setOnClickListener(v -> openApp());
+
+        card.addView(vHead);
+        card.addView(vLabel);
+        card.addView(vTime);
+        card.addView(vWhen);
+        LinearLayout.LayoutParams lpc = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpc.topMargin = px(10);
+        card.addView(vCount, lpc);
+        card.addView(vAfter);
+        LinearLayout.LayoutParams lpo = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lpo.topMargin = px(16);
+        card.addView(open, lpo);
+        return wrap(card);
+    }
+
+    /** רקע מעומעם במסך מלא, החלונית במרכז */
+    private View wrap(View card) {
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0x80000000);
+        root.setOnClickListener(v -> finish());
+        DisplayMetrics dm = getResources().getDisplayMetrics();
+        int w = Math.min((int) (dm.widthPixels * 0.84f), px(360));
+        root.addView(card, new FrameLayout.LayoutParams(w, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        return root;
+    }
+
+    /* ---------- תוכן ---------- */
+
+    private void refresh() {
+        if (vLabel == null) return;
         long now = System.currentTimeMillis();
         JSONObject days = TileData.days(this);
         JSONObject today = days == null ? null : days.optJSONObject(TileData.key(now, 0));
+        String head = "הזמן הקרוב";
+        if (today != null) head += " · יום " + today.optString("w") + " · " + today.optString("h");
+        vHead.setText(head);
 
-        if (today == null) {
-            card.addView(text("אין נתונים", 22, cText, true));
-            card.addView(text("פתח את האפליקציה פעם אחת כדי לטעון את זמני הלוח לאריח.", 14, cMuted, false), lp(0, 6, 0, 10));
-            addFooter(card, cfg);
-            show(card);
+        if (days == null) {
+            show(false);
+            vLabel.setText("אין עדיין נתונים");
+            vWhen.setText("פתח את האפליקציה פעם אחת אחרי ייבוא הלוח");
             return;
         }
-
-        card.addView(text(today.optString("h"), 26, cText, true));
-        card.addView(text("יום " + today.optString("w") + "  ·  " + today.optString("g"), 14, cMuted, false), lp(0, 2, 0, 0));
-
-        // אחרי השקיעה: התאריך העברי של מחר
-        int nowMin = TileData.minuteOfDay(now);
-        for (TileData.Item it : TileData.items(this, today, false)) {
-            if (it.label.equals("שקיעת החמה") && nowMin >= it.min) {
-                card.addView(text("מהשקיעה: " + today.optString("hn"), 14, cAccent, false), lp(0, 4, 0, 0));
-                break;
-            }
+        next = TileData.next(this, now);
+        if (next == null) {
+            show(false);
+            vLabel.setText("לא נבחרו זמנים");
+            vWhen.setText("בחר זמנים בהגדרות ⚙ ← \"האריח בהגדרות המהירות\"");
+            return;
         }
-
-        card.addView(divider(), lp(0, 12, 0, 8));
-
-        // הרשימה: היום, או מחר אם כבר עברו כל הזמנים שנבחרו
-        TileData.Next next = TileData.next(this, now);
-        int off = next == null ? 0 : next.dayOffset;
-        JSONObject day = days.optJSONObject(TileData.key(now, off));
-        if (off > 0 && day != null) {
-            card.addView(text((off == 1 ? "זמני מחר" : "הזמנים הבאים") + " — יום " + day.optString("w"), 14, cAccent, false), lp(0, 0, 0, 6));
-        }
-        List<TileData.Item> list = TileData.items(this, day, true);
-
-        LinearLayout rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        if (list.isEmpty()) {
-            rows.addView(text("לא נבחרו זמנים. אפשר לבחור באפליקציה: ⋮ ← זמנים באריח.", 14, cMuted, false));
-        }
-        for (TileData.Item it : list) {
-            boolean isNext = next != null && next.dayOffset == off && it.min == next.min && it.label.equals(next.label);
-            boolean past = off == 0 && it.min <= nowMin;
-            rows.addView(row(it.label, TileData.fmt(it.min), isNext, past));
-        }
-        ScrollView sv = new ScrollView(this);
-        sv.setVerticalScrollBarEnabled(false);
-        sv.addView(rows);
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        int maxH = (int) (dm.heightPixels * 0.52f);
-        int want = list.size() * px(40) + px(8);
-        card.addView(sv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(px(48), Math.min(want, maxH))));
-
-        addFooter(card, cfg);
-        show(card);
+        show(true);
+        vLabel.setText(next.label);
+        vTime.setText(TileData.fmt(next.min));
+        vWhen.setText(next.dayOffset == 0 ? "היום" : next.dayOffset == 1 ? "מחר" : "בעוד " + next.dayOffset + " ימים");
+        TileData.Next after = TileData.next(this, next.atMillis + 30000);
+        vAfter.setText(after == null ? "" : "אחריו: " + after.label + " · " + (after.dayOffset > next.dayOffset ? "מחר " : "") + TileData.fmt(after.min));
+        updateCountdown();
     }
 
-    /** מסך מלא שקוף עם הכרטיס במרכז (ולא חלון "צף" של דיאלוג — בשיאומי חלון צף נפתח לפעמים ריק) */
-    private void show(View card) {
-        Window w = getWindow();
-        w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
-        root.setBackgroundColor(0x73000000);
-        root.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
-        card.setClickable(true);                                  // לחיצה על הכרטיס לא סוגרת
-        DisplayMetrics dm = getResources().getDisplayMetrics();
-        int width = Math.min((int) (dm.widthPixels * 0.92f), px(420));
-        android.widget.FrameLayout.LayoutParams lp = new android.widget.FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
-        root.addView(card, lp);
-        setContentView(root);
-        w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    private void updateCountdown() {
+        if (next == null || vCount == null) return;
+        long left = next.atMillis - System.currentTimeMillis();
+        if (left <= 0) { refresh(); return; }                     // הזמן עבר — עוברים לזמן הבא
+        long s = left / 1000, h = s / 3600, m = (s % 3600) / 60, sec = s % 60;
+        vCount.setText("בעוד " + (h > 0 ? h + ":" + String.format(Locale.US, "%02d", m) : String.valueOf(m)) + ":" + String.format(Locale.US, "%02d", sec));
     }
 
-    private void addFooter(LinearLayout card, JSONObject cfg) {
-        LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.HORIZONTAL);
-        foot.setGravity(Gravity.CENTER_VERTICAL);
-        foot.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        TextView name = text(cfg.optString("name", ""), 13, cMuted, false);
-        name.setSingleLine(true);
-        foot.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        TextView open = pill("פתח לוח מלא");
-        open.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                startActivity(new Intent(PopupActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP));
-                finish();
-            }
-        });
-        TextView close = pill("סגור");
-        close.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, px(38));
-        p.setMarginStart(px(8));
-        foot.addView(open, p);
-        foot.addView(close, p);
-        card.addView(foot, lp(0, 12, 0, 0));
+    private void show(boolean has) {
+        vTime.setVisibility(has ? View.VISIBLE : View.GONE);
+        vCount.setVisibility(has ? View.VISIBLE : View.GONE);
+        vAfter.setVisibility(has ? View.VISIBLE : View.GONE);
     }
 
-    private View row(String label, String time, boolean highlight, boolean past) {
-        LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        r.setPadding(px(10), 0, px(10), 0);
-        if (highlight) {
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(cAccentSoft);
-            g.setCornerRadius(8 * dp);
-            r.setBackground(g);
-        }
-        int color = highlight ? cAccent : (past ? cMuted : cText);
-        TextView l = text(label, 17, color, highlight);
-        TextView t = text(time, 17, color, highlight);
-        t.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        t.setGravity(Gravity.START);
-        r.addView(l, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(t, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        r.setMinimumHeight(px(40));
-        return r;
+    private void openApp() {
+        Intent in = new Intent(this, MainActivity.class)
+                .putExtra(MainActivity.EXTRA_OPEN, "day")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        startActivity(in);
+        finish();
     }
 
-    private TextView pill(String s) {
-        TextView t = text(s, 14, cSoft, false);
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(px(16), 0, px(16), 0);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(cGlassS);
-        g.setCornerRadius(19 * dp);
-        g.setStroke(Math.max(1, px(1)), cBorder);
-        t.setBackground(g);
-        t.setClickable(true);
-        return t;
+    /* ---------- עזרים ---------- */
+
+    private void readColors() {
+        JSONObject c = TileData.cfg(this);
+        boolean dark = c.optBoolean("dark", false);
+        cText = color(c.optString("text"), dark ? 0xFFE6E9F0 : 0xFF25221E);
+        cMuted = color(c.optString("muted"), dark ? 0xFF8790A2 : 0xFF8A847A);
+        cSurface = color(c.optString("surface"), dark ? 0xFF1A1F2A : 0xFFF8F7F4);
+        cBorder = color(c.optString("border"), dark ? 0xFF2A3140 : 0xFFDAD6CE);
+        cAccent = color(c.optString("accent"), 0xFF3B5BDB);
+        cAccentSoft = color(c.optString("accentSoft"), dark ? 0xFF243056 : 0xFFEDF1FD);
+        cSurface |= 0xFF000000;                                   // החלונית תמיד אטומה
     }
 
-    private View divider() {
-        View v = new View(this);
-        v.setBackgroundColor(cBorder);
-        v.setLayoutParams(new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, px(1))));
-        return v;
+    private static int color(String s, int def) {
+        if (s == null || !s.startsWith("#")) return def;
+        try { return Color.parseColor(s); } catch (Exception e) { return def; }
     }
 
-    private TextView text(String s, int sp, int color, boolean bold) {
+    private TextView text(String s, float sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
         t.setTextColor(color);
-        t.setTypeface(Typeface.DEFAULT, bold ? Typeface.BOLD : Typeface.NORMAL);
-        t.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        t.setTextAlignment(View.TEXT_ALIGNMENT_VIEW_START);
+        t.setGravity(Gravity.CENTER);
+        t.setTextDirection(View.TEXT_DIRECTION_RTL);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;
     }
 
-    private LinearLayout.LayoutParams lp(int l, int t, int r, int b) {
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        p.setMargins(px(l), px(t), px(r), px(b));
-        return p;
-    }
-
-    private int px(int v) { return (int) (v * dp + 0.5f); }
-
-    /** רקע שיש (אותה תמונה כמו בתוכנה) מרוצף, ועליו שכבת "זכוכית" שקופה למחצה */
-    private Drawable marble(boolean dark, int surface) {
-        Bitmap bmp = BitmapFactory.decodeResource(getResources(), dark ? R.drawable.marble_dark : R.drawable.marble_light);
-        BitmapDrawable bd = new BitmapDrawable(getResources(), bmp);
-        bd.setTileModeXY(Shader.TileMode.REPEAT, Shader.TileMode.REPEAT);
-        ColorDrawable glass = new ColorDrawable((surface & 0x00FFFFFF) | (0xD1 << 24));
-        return new LayerDrawable(new Drawable[]{bd, glass});
-    }
-
-    /** #RRGGBB או rgba(r, g, b, a) */
-    static int parse(String s) {
-        try {
-            if (s.startsWith("rgba")) {
-                Matcher m = Pattern.compile("rgba\\(\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*(\\d+)\\s*,\\s*([0-9.]+)\\s*\\)").matcher(s);
-                if (m.find()) {
-                    int a = Math.round(Float.parseFloat(m.group(4)) * 255f);
-                    return Color.argb(a, Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)), Integer.parseInt(m.group(3)));
-                }
-            }
-            return Color.parseColor(s);
-        } catch (Exception e) {
-            return Color.GRAY;
-        }
-    }
+    private int px(float v) { return Math.round(v * dp); }
 }

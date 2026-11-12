@@ -530,7 +530,7 @@ async function openMenu() {
   $('#sheet').hidden = false;
   $('#mClose').onclick = closeSheet;
   if ($('#mRem')) $('#mRem').onclick = openReminders;
-  if ($('#mTile')) $('#mTile').onclick = openTileItems;
+  if ($('#mTile')) $('#mTile').onclick = () => { closeSheet(); S.setBack = S.tab === 'vSettings' ? S.setBack : S.tab; setTab('vSettings'); setTimeout(() => { const t = $('#tiAll'); if (t) t.scrollIntoView({ block: 'center' }); }, 80); };
   if ($('#mEv')) $('#mEv').onclick = () => Ev.openList();
   if ($('#mSet')) $('#mSet').onclick = () => { closeSheet(); S.setBack = S.tab === 'vSettings' ? S.setBack : S.tab; setTab('vSettings'); };
   if ($('#mCals')) $('#mCals').onclick = () => {
@@ -922,6 +922,11 @@ function applyTimesPref(times) {
 const saveDayTimes = () => DB.kvSet('daytimes', S.dayTimes);
 
 /* ===== דף הגדרות ===== */
+function tileLabels() {                                          // הזמנים שהאריח יודע להציג (מה שיש בלוח הזה), לפי סדר היום
+  const have = new Set(allTimeLabels());
+  const l = SEQ.filter(x => have.has(x));
+  return l.length ? l : SEQ.slice();
+}
 function renderSettings() {
   const box = $('#setBody'), st = startTab(), show = monCats();
   const labels = orderedLabels(allTimeLabels()), hid = new Set(S.dayTimes.hidden);
@@ -940,12 +945,16 @@ function renderSettings() {
         <span class="tl">${esc(l)}</span>
         <button class="mv" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="למעלה">▲</button><button class="mv" data-dn="${i}" ${i === labels.length - 1 ? 'disabled' : ''} aria-label="למטה">▼</button></div>`).join('') || '<div class="muted">אין זמנים בלוח זה</div>'}</div>
 
+    <div class="sec">האריח בהגדרות המהירות</div>
+    <p class="hint">לחיצה על האריח פותחת חלונית עם הזמן הקרוב מבין הזמנים שתסמן כאן, ושעון ספירה לאחור. למשל: אם סימנת רק הנץ ושקיעה — בשמונה בבוקר תוצג השקיעה.</p>
+    <div class="gact"><button class="btn" id="tiAll">סמן הכל</button><button class="btn" id="tiNone">נקה הכל</button><button class="btn" id="tiDef">ברירת מחדל</button></div>
+    ${tileLabels().map((l, i) => `<div class="optrow"><div>${esc(l)}</div><label class="sw"><input type="checkbox" data-ti="${i}" ${S.tileItems.includes(l) ? 'checked' : ''}><span></span></label></div>`).join('')}
+
     <div class="sec">גוגל — יומן ואנשי קשר</div>
     <div id="setGoogle"></div>
 
     <div class="sec">עוד</div>
     <button class="mitem" id="setRem">🔔 תזכורות וצליל…</button>
-    <button class="mitem" id="setTile">⏱ זמנים באריח ובחלון הקופץ…</button>
     <button class="mitem" id="setEv">📌 כל האירועים וימי ההולדת…</button>
     <button class="btn" id="setBack" style="margin-top:10px">חזרה</button>`;
 
@@ -976,7 +985,14 @@ function renderSettings() {
   $('#tOrig').onclick = () => { S.dayTimes.order = []; saveDayTimes(); const v = $('#vSettings').scrollTop; renderSettings(); $('#vSettings').scrollTop = v; toast('הסדר חזר לסדר שבלוח'); };
   Ev.openSync($('#setGoogle'));
   $('#setRem').onclick = openReminders;
-  $('#setTile').onclick = openTileItems;
+  const tls = tileLabels(), keepScroll = f => { const v = $('#vSettings').scrollTop; f(); renderSettings(); $('#vSettings').scrollTop = v; };
+  const saveTile = () => { DB.kvSet('tileitems', S.tileItems); syncTile(); };
+  box.querySelectorAll('input[data-ti]').forEach(cb => cb.onchange = () => {
+    const l = tls[+cb.dataset.ti]; S.tileItems = SEQ.filter(x => x === l ? cb.checked : S.tileItems.includes(x)); saveTile();
+  });
+  $('#tiAll').onclick = () => keepScroll(() => { S.tileItems = tls.slice(); saveTile(); });
+  $('#tiNone').onclick = () => keepScroll(() => { S.tileItems = []; saveTile(); });
+  $('#tiDef').onclick = () => keepScroll(() => { S.tileItems = DEFAULT_ITEMS.slice(); saveTile(); });
   $('#setEv').onclick = () => Ev.openList();
   $('#setBack').onclick = () => leaveTab(S.setBack || startTab());
 }
@@ -998,4 +1014,12 @@ function renderSettings() {
   showShell();
   if (S.cal) { const p = todayPos(); goto(p[0], p[1], startTab()); planReminders(); syncTile(); }
   Ev.queueSync();
+  try { const o = window.Android && typeof window.Android.takeLaunch === 'function' ? window.Android.takeLaunch() : ''; if (o) window.__open(o); } catch (e) {}
 })();
+// נפתח מהחלונית של האריח: דף היום של היום, גלילה לזמנים
+window.__open = what => {
+  if (!S.cal) return;
+  closeSheet(); closeSearch();
+  const p = todayPos(); S.hl = null; goto(p[0], p[1], 'vDay');
+  setTimeout(() => { const g = $('#timesGrid'); if (g) g.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 120);
+};

@@ -23,12 +23,26 @@ import androidx.webkit.WebViewAssetLoader;
 public class MainActivity extends Activity {
     private static final int REQ_FILE = 1001, REQ_CONTACT = 1002, REQ_TONE = 1003, REQ_TONE_FILE = 1004;
     private static final int PERM_CALENDAR = 2003, PERM_CONTACTS = 2004;
+    static final String EXTRA_OPEN = "open";
     private WebView web;
     private ValueCallback<Uri[]> filePathCallback;
+    private String launchOpen;                                   // "day" כשנפתח מהחלונית של האריח
+
+    /** הדף שביקשו לפתוח (נלקח פעם אחת) */
+    String takeLaunch() { String o = launchOpen; launchOpen = null; return o; }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        String o = intent.getStringExtra(EXTRA_OPEN);
+        if (o != null) js("window.__open&&window.__open('" + o.replaceAll("[^a-z]", "") + "')");
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        launchOpen = getIntent() != null ? getIntent().getStringExtra(EXTRA_OPEN) : null;
 
         final WebViewAssetLoader loader = new WebViewAssetLoader.Builder()
                 .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(this))
