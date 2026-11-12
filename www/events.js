@@ -13,6 +13,16 @@ const Ev = (() => {
   const newId = () => 'e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   const todayIso = () => iso(new Date());
 
+  /* --- התראה לאירוע: ברירת מחדל (מההגדרות), בלי, או כמה דקות לפני --- */
+  const ALERTS = [[0, 'בזמן האירוע'], [15, '15 דקות לפני'], [30, 'חצי שעה לפני'], [60, 'שעה לפני'], [120, 'שעתיים לפני'],
+    [1440, 'יום לפני'], [2880, 'יומיים לפני'], [10080, 'שבוע לפני']];
+  const alertLabel = m => m < 0 ? 'בלי התראה' : ((ALERTS.find(a => a[0] === m) || [0, m + ' דקות לפני'])[1]);
+  const alertDefault = () => (S.opts && S.opts.evAlert != null ? S.opts.evAlert : 60);
+  const alertOptions = (sel, withDef) => (withDef ? `<option value="def" ${sel == null ? 'selected' : ''}>ברירת מחדל (${alertLabel(alertDefault())})</option>` : '') +
+    `<option value="-1" ${sel === -1 ? 'selected' : ''}>בלי התראה</option>` + ALERTS.map(([m, n]) => `<option value="${m}" ${sel === m ? 'selected' : ''}>${n}</option>`).join('');
+  const alertField = ev => `<div class="gsel"><label>התראה</label><select id="eAlert">${alertOptions(ev.alert, true)}</select></div>`;
+  const readAlert = ev => { const v = val('#eAlert'); if (v === 'def' || v === '') delete ev.alert; else ev.alert = +v; };
+
   /* --- תאריך עברי שחוזר כל שנה --- */
   // אדר: מי שנולד באדר של שנה פשוטה — בשנה מעוברת באדר ב׳; אדר א׳ נשאר אדר א׳; אדר ב׳ נשאר אדר ב׳
   const monthIn = (hm, hy) => hm === '12a' ? 12 : (hm === '12' || hm === '12b') ? (Heb.isLeap(hy) ? 13 : 12) : +hm;
@@ -128,6 +138,7 @@ const Ev = (() => {
   function changed() {
     if (S.cal) { S.cal._corpus = null; render(); }
     queueSync();
+    try { planReminders(); } catch (e) {}
   }
 
   /* --- תצוגה במסך "יום" --- */
@@ -149,6 +160,8 @@ const Ev = (() => {
       body.innerHTML = `<h3>${c.icon} ${isNew ? c.label + ' — הוספה' : c.label + ' — עריכה'}</h3>
         ${isNew ? `<div class="gsel"><label>סוג</label><select id="eCat">${Object.entries(CATS).map(([k, x]) => `<option value="${k}" ${k === cur.cat ? 'selected' : ''}>${x.icon} ${x.label}</option>`).join('')}</select></div>` : ''}
         ${c.form(cur)}
+        ${alertField(cur)}
+        <p class="hint" style="margin:0">אירוע בלי שעה — ההתראה לפי השעה שבהגדרות (${esc((S.opts && S.opts.evAllDay) || '09:00')}).</p>
         <div class="gact" style="margin-top:12px"><button class="btn" id="eCancel">ביטול</button>${isNew ? '' : '<button class="btn" id="eDel" style="color:#d33">מחק</button>'}<button class="btn primary go" id="eSave">שמור</button></div>`;
       if ($('#eCat')) $('#eCat').onchange = e => { cur = Object.assign(fresh(e.target.value), { id: cur.id }); draw(); };
       if (c.bind) c.bind(cur);
@@ -161,6 +174,7 @@ const Ev = (() => {
       };
       $('#eSave').onclick = async () => {
         const err = c.read(cur); if (err) { toast(err); return; }
+        readAlert(cur);
         const i = S.events.findIndex(x => x.id === cur.id);
         if (i >= 0) S.events[i] = cur; else S.events.push(cur);
         try { await DB.evPut(cur); } catch (e) { toast('השמירה נכשלה'); return; }
@@ -273,5 +287,5 @@ const Ev = (() => {
     draw();
   }
 
-  return { CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
+  return { ALERTS, alertLabel, alertDefault, alertOptions, CATS, load, on, has, corpus, renderDay, openEdit, openList, openSync, queueSync, sync, changed, hebIso, monthIn, codeOf };
 })();

@@ -693,6 +693,21 @@ function planReminders() {
       list.push({ at, m: r.mode || 'both', t: (MODES[r.mode || 'both'][0]) + ' ' + r.label, x: ((r.before ? `בעוד ${r.before} דקות · ` : 'עכשיו · ') + hhmm(t)) + (r.note ? '\n' + r.note : '') });
     }
   }
+  // התראות לאירועים ולימי הולדת (לכל אירוע: ברירת מחדל מההגדרות, בלי, או כמה זמן לפני)
+  const evDef = Ev.alertDefault(), allDay = /^\d{1,2}:\d{2}$/.test(S.opts.evAllDay || '') ? S.opts.evAllDay : '09:00';
+  const horizon = now + 366 * 864e5;
+  for (const ev of S.events) {
+    const c = Ev.CATS[ev.cat]; if (!c) continue;
+    const off = ev.alert == null ? evDef : ev.alert; if (off < 0) continue;
+    for (const o of c.occ(ev)) {
+      const [hh, mi] = (o.tm || allDay).split(':').map(Number), D = parseIso(o.d);
+      const at = new Date(D.getFullYear(), D.getMonth(), D.getDate(), hh, mi).getTime() - off * 60000;
+      if (at <= now || at > horizon) continue;
+      if (S.opts.skipHoly && inHoly(at)) { skipped++; continue; }
+      const when = off === 0 ? (o.tm ? 'עכשיו · ' + o.tm : 'היום') : Ev.alertLabel(off).replace(' לפני', '') + ' לפני' + (o.tm ? ' · ' + o.tm : '');
+      list.push({ at, m: 'both', t: (c.icon || '📌') + ' ' + String(o.t).replace(/^🎂 /, ''), x: when + (o.x ? '\n' + String(o.x).split('\n')[0] : '') });
+    }
+  }
   list.sort((a, b) => a.at - b.at);
   const out = list.slice(0, 800);              // אנדרואיד מתזמן רק את הקרובות ומשלים אוטומטית
   if (hasNative()) { try { window.Android.setReminders(JSON.stringify(out)); } catch (e) { console.error(e); } }
@@ -945,6 +960,12 @@ function renderSettings() {
         <span class="tl">${esc(l)}</span>
         <button class="mv" data-up="${i}" ${i === 0 ? 'disabled' : ''} aria-label="למעלה">▲</button><button class="mv" data-dn="${i}" ${i === labels.length - 1 ? 'disabled' : ''} aria-label="למטה">▼</button></div>`).join('') || '<div class="muted">אין זמנים בלוח זה</div>'}</div>
 
+    <div class="sec">התראות לאירועים וימי הולדת</div>
+    <p class="hint">ברירת המחדל לכל אירוע חדש. בכל אירוע אפשר לבחור אחרת.</p>
+    <div class="gsel"><label>כמה לפני</label><select id="setEvAlert">${Ev.alertOptions(Ev.alertDefault(), false)}</select></div>
+    <div class="gsel"><label>שעה</label><input id="setEvAllDay" type="time" value="${esc(S.opts.evAllDay || '09:00')}"></div>
+    <p class="hint" style="margin:0">שעת ההתראה לאירועים וימי הולדת שאין להם שעה.</p>
+
     <div class="sec">האריח בהגדרות המהירות</div>
     <p class="hint">לחיצה על האריח פותחת חלונית עם הזמן הקרוב מבין הזמנים שתסמן כאן, ושעון ספירה לאחור. למשל: אם סימנת רק הנץ ושקיעה — בשמונה בבוקר תוצג השקיעה.</p>
     <div class="gact"><button class="btn" id="tiAll">סמן הכל</button><button class="btn" id="tiNone">נקה הכל</button><button class="btn" id="tiDef">ברירת מחדל</button></div>
@@ -985,6 +1006,8 @@ function renderSettings() {
   $('#tOrig').onclick = () => { S.dayTimes.order = []; saveDayTimes(); const v = $('#vSettings').scrollTop; renderSettings(); $('#vSettings').scrollTop = v; toast('הסדר חזר לסדר שבלוח'); };
   Ev.openSync($('#setGoogle'));
   $('#setRem').onclick = openReminders;
+  $('#setEvAlert').onchange = e => { S.opts.evAlert = +e.target.value; saveOpts(); toast('ברירת מחדל: ' + Ev.alertLabel(S.opts.evAlert)); };
+  $('#setEvAllDay').onchange = e => { if (/^\d{1,2}:\d{2}$/.test(e.target.value)) { S.opts.evAllDay = e.target.value; saveOpts(); } };
   const tls = tileLabels(), keepScroll = f => { const v = $('#vSettings').scrollTop; f(); renderSettings(); $('#vSettings').scrollTop = v; };
   const saveTile = () => { DB.kvSet('tileitems', S.tileItems); syncTile(); };
   box.querySelectorAll('input[data-ti]').forEach(cb => cb.onchange = () => {
