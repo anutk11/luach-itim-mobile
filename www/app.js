@@ -682,6 +682,16 @@ function planReminders() {
     }
     return false;
   };
+  // סוף השבת/החג שבו נופל רגע מסוים: צאת השבת/הכוכבים של היום הקדוש האחרון ברצף
+  const holyEnd = at => {
+    let D = new Date(at); D.setHours(0, 0, 0, 0);
+    if (!isHoly(D)) D = addDays(D, 1);                           // ערב שבת/חג אחרי הדלקת נרות
+    while (isHoly(addDays(D, 1))) D = addDays(D, 1);
+    const mm = minsOf(D);
+    let end = D.getDay() === 6 && mm['צאת שבת'] != null ? mm['צאת שבת'] : (mm['צאת הכוכבים'] != null ? mm['צאת הכוכבים'] : mm['צאת שבת']);
+    if (end == null) end = mm['שקיעת החמה'] != null ? mm['שקיעת החמה'] + 40 : 20 * 60;
+    return new Date(D.getFullYear(), D.getMonth(), D.getDate(), 0, end).getTime();
+  };
   if (active.length) for (let off = 0; off < 366; off++) {
     const d = addDays(today, off), dk = iso(d), mins = minsOf(d);
     for (const r of active) {
@@ -701,10 +711,16 @@ function planReminders() {
     const off = ev.alert == null ? evDef : ev.alert; if (off < 0) continue;
     for (const o of c.occ(ev)) {
       const [hh, mi] = (o.tm || allDay).split(':').map(Number), D = parseIso(o.d);
-      const at = new Date(D.getFullYear(), D.getMonth(), D.getDate(), hh, mi).getTime() - off * 60000;
-      if (at <= now || at > horizon) continue;
-      if (S.opts.skipHoly && inHoly(at)) { skipped++; continue; }
-      const when = off === 0 ? (o.tm ? 'עכשיו · ' + o.tm : 'היום') : Ev.alertLabel(off).replace(' לפני', '') + ' לפני' + (o.tm ? ' · ' + o.tm : '');
+      let at = new Date(D.getFullYear(), D.getMonth(), D.getDate(), hh, mi).getTime() - off * 60000, moved = false;
+      if (at > horizon) continue;
+      // התראה שנופלת בשבת/חג: נדחית לזמן שנבחר אחרי צאת השבת/החג (או לא נשלחת)
+      if (S.opts.skipHoly && inHoly(at)) {
+        const after = S.opts.holyAfter == null ? 120 : S.opts.holyAfter;
+        if (after < 0) { if (at > now) skipped++; continue; }
+        at = holyEnd(at) + after * 60000; moved = true;
+      }
+      if (at <= now) continue;
+      const when = (moved ? 'נדחה מהשבת/החג · ' : '') + (off === 0 ? (o.tm ? 'עכשיו · ' + o.tm : 'היום') : Ev.alertLabel(off).replace(' לפני', '') + ' לפני' + (o.tm ? ' · ' + o.tm : ''));
       list.push({ at, m: 'both', t: (c.icon || '📌') + ' ' + String(o.t).replace(/^🎂 /, ''), x: when + (o.x ? '\n' + String(o.x).split('\n')[0] : '') });
     }
   }
@@ -965,6 +981,9 @@ function renderSettings() {
     <div class="gsel"><label>כמה לפני</label><select id="setEvAlert">${Ev.alertOptions(Ev.alertDefault(), false)}</select></div>
     <div class="gsel"><label>שעה</label><input id="setEvAllDay" type="time" value="${esc(S.opts.evAllDay || '09:00')}"></div>
     <p class="hint" style="margin:0">שעת ההתראה לאירועים וימי הולדת שאין להם שעה.</p>
+    <div class="gsel"><label>בשבת/חג</label><select id="setHolyAfter">${[[-1, 'לא לשלוח'], [0, 'מיד בצאת השבת/החג'], [30, 'חצי שעה אחרי הצאת'], [60, 'שעה אחרי הצאת'], [120, 'שעתיים אחרי הצאת'], [180, 'שלוש שעות אחרי הצאת']]
+      .map(([m, n]) => `<option value="${m}" ${(S.opts.holyAfter == null ? 120 : S.opts.holyAfter) === m ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+    <p class="hint" style="margin:0">התראה לאירוע שיוצאת בשבת או בחג (כשמופעל "בלי התראות בשבת וביום טוב") תגיע בזמן הזה.</p>
 
     <div class="sec">האריח בהגדרות המהירות</div>
     <p class="hint">לחיצה על האריח פותחת חלונית עם הזמן הקרוב מבין הזמנים שתסמן כאן, ושעון ספירה לאחור. למשל: אם סימנת רק הנץ ושקיעה — בשמונה בבוקר תוצג השקיעה.</p>
@@ -1007,6 +1026,7 @@ function renderSettings() {
   Ev.openSync($('#setGoogle'));
   $('#setRem').onclick = openReminders;
   $('#setEvAlert').onchange = e => { S.opts.evAlert = +e.target.value; saveOpts(); toast('ברירת מחדל: ' + Ev.alertLabel(S.opts.evAlert)); };
+  $('#setHolyAfter').onchange = e => { S.opts.holyAfter = +e.target.value; saveOpts(); };
   $('#setEvAllDay').onchange = e => { if (/^\d{1,2}:\d{2}$/.test(e.target.value)) { S.opts.evAllDay = e.target.value; saveOpts(); } };
   const tls = tileLabels(), keepScroll = f => { const v = $('#vSettings').scrollTop; f(); renderSettings(); $('#vSettings').scrollTop = v; };
   const saveTile = () => { DB.kvSet('tileitems', S.tileItems); syncTile(); };
