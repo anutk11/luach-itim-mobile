@@ -280,7 +280,7 @@ const Ev = (() => {
         const i = S.events.findIndex(x => x.id === cur.id);
         if (i >= 0) S.events[i] = cur; else S.events.push(cur);
         try { await DB.evPut(cur); } catch (e) { toast('השמירה נכשלה'); return; }
-        closeSheet(); changed(); toast('נשמר');
+        closeSheet(); changed(); toast('נשמר'); afterSave(cur);
         if (c.after) c.after(cur);
       };
     };
@@ -323,18 +323,28 @@ const Ev = (() => {
   }
 
   /* --- שיתוף עם יומן גוגל (דרך היומן של הטלפון) --- */
+  // קטגוריה שלא נקבעה = משותפת (חוץ מהערות אישיות) — כך גם קטגוריה חדשה, כמו חתונות, עוברת לגוגל בלי לזכור להדליק
+  const catOn = k => (S.gsync.cats[k] !== undefined ? !!S.gsync.cats[k] : k !== 'note');
   const syncCats = () => [['note', 'הערות אישיות', '📝']].concat(Object.entries(CATS).map(([k, c]) => [k, c.plural, c.icon]));
   function calItems() {
-    const g = S.gsync.cats, out = [];
-    if (g.note) for (const [dk, t] of Object.entries(S.notes)) out.push({ k: 'note:' + dk, t: '📝 ' + String(t).split('\n')[0].slice(0, 60), x: t, d: dk, tm: '' });
+    const out = [];
+    if (catOn('note')) for (const [dk, t] of Object.entries(S.notes)) out.push({ k: 'note:' + dk, t: '📝 ' + String(t).split('\n')[0].slice(0, 60), x: t, d: dk, tm: '' });
     for (const ev of S.events) {
-      const c = CATS[ev.cat]; if (!c || !g[ev.cat]) continue;
+      const c = CATS[ev.cat]; if (!c || !catOn(ev.cat)) continue;
       for (const o of c.occ(ev)) out.push({ k: ev.id + (o.y ? ':' + o.y : ''), t: o.t, x: o.x || '', d: o.d, tm: o.tm || '' });
     }
     return out;
   }
-  let syncT = null, syncManual = false;
+  let syncT = null, syncManual = false, syncAfterSave = null;
   function queueSync() { clearTimeout(syncT); syncT = setTimeout(() => sync(false), 1500); }
+  // אחרי שמירת אירוע: אומרים למשתמש אם הוא עבר ליומן גוגל, ואם לא — למה
+  function afterSave(ev) {
+    const n = native(), g = S.gsync; if (!n) return;
+    const why = !g.calId ? 'לא נבחר יומן גוגל (הגדרות ⚙ ← גוגל)' : !n.hasPerm('calendar') ? 'אין לאפליקציה גישה ליומן (הגדרות ⚙ ← גוגל)'
+      : !catOn(ev.cat) ? `השיתוף של "${(CATS[ev.cat] || {}).plural || ''}" כבוי בהגדרות` : '';
+    if (why) { setTimeout(() => toast('לא נשלח ליומן גוגל: ' + why, 4500), 700); return; }
+    syncAfterSave = ev; clearTimeout(syncT); syncT = setTimeout(() => sync(false), 300);
+  }
   function sync(manual) {
     const n = native(), g = S.gsync; if (!n) return;
     if (!g.calId) { if (manual) toast('צריך לבחור יומן קודם'); return; }
@@ -344,9 +354,13 @@ const Ev = (() => {
   }
   window.__calSync = r => {
     const g = S.gsync;
-    if (r && r.ok) { g.last = { at: Date.now(), n: r.total }; DB.kvSet('gsync', g); if (syncManual) toast(`היומן עודכן: ${r.added} נוספו, ${r.updated} עודכנו, ${r.removed} הוסרו`, 3500); }
-    else if (syncManual || (r && r.err === 'perm')) toast('העדכון ליומן נכשל' + (r && r.err === 'perm' ? ' — אין הרשאה' : ''), 4000);
-    syncManual = false;
+    if (r && r.ok) {
+      g.last = { at: Date.now(), n: r.total }; DB.kvSet('gsync', g);
+      if (syncManual) toast(`היומן עודכן: ${r.added} נוספו, ${r.updated} עודכנו, ${r.removed} הוסרו`, 3500);
+      else if (syncAfterSave) toast('נשלח ליומן גוגל ✓', 2500);
+    }
+    else if (syncManual || syncAfterSave || (r && r.err === 'perm')) toast('העדכון ליומן נכשל' + (r && r.err === 'perm' ? ' — אין הרשאה' : ''), 4000);
+    syncManual = false; syncAfterSave = null;
     const e = $('#sInfo'); if (e) e.textContent = statusText();
   };
   function statusText() {
@@ -367,7 +381,7 @@ const Ev = (() => {
         ${!n ? '<p class="hint"><b>זמין רק באפליקציית האנדרואיד.</b></p>' : !perm ? '<button class="btn primary" id="sPerm" style="width:100%;margin-bottom:10px">אפשר גישה ליומן</button>' : `
         <div class="gsel"><label>יומן</label><select id="sCal"><option value="">— בחר יומן —</option>${cals.map(c => `<option value="${esc(c.id)}" ${String(c.id) === String(g.calId) ? 'selected' : ''}>${esc(c.name)}${c.account && c.account !== c.name ? ' (' + esc(c.account) + ')' : ''}</option>`).join('')}</select></div>
         ${cals.length ? '' : '<p class="hint">לא נמצא יומן שאפשר לכתוב אליו. צריך לחבר חשבון גוגל בהגדרות הטלפון ולהפעיל בו סנכרון יומן.</p>'}
-        ${syncCats().map(([k, name, ic]) => `<div class="optrow"><div>${ic} ${esc(name)}</div><label class="sw"><input type="checkbox" data-cat="${k}" ${g.cats[k] ? 'checked' : ''}><span></span></label></div>`).join('')}
+        ${syncCats().map(([k, name, ic]) => `<div class="optrow"><div>${ic} ${esc(name)}</div><label class="sw"><input type="checkbox" data-cat="${k}" ${catOn(k) ? 'checked' : ''}><span></span></label></div>`).join('')}
         <div class="ginfo" id="sInfo">${esc(statusText())}</div>`}
         <div class="gact" style="margin-top:12px">${inline ? '' : '<button class="btn" id="sClose">סגור</button>'}${perm ? '<button class="btn" id="sClear" style="color:#d33">הסר הכל מהיומן</button><button class="btn primary go" id="sNow">עדכן עכשיו</button>' : ''}</div>
         ${n ? `<div class="optrow" style="margin-top:10px"><div>👥 אנשי קשר<small>${cperm ? 'יש גישה — אפשר לבחור ימי הולדת מאנשי הקשר ולרשום בהם תאריך עברי' : 'אין גישה עדיין'}</small></div>
