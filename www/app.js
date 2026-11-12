@@ -118,6 +118,7 @@ function setTab(t, silent) {
     $$('.nav').forEach(e => e.hidden = t === 'vMonth' || t === 'vSettings');
     $$('.nav2').forEach(e => e.hidden = t === 'vSettings');
   }
+  $('#daySubTabs').hidden = !S.cal || t !== 'vDay';               // הסרגל התחתון — רק בדף היום
   if (!silent) render();
 }
 

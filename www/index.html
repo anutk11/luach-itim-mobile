@@ -54,7 +54,6 @@
         <div id="dayTitle"></div>
         <div id="daySub"></div>
         <div id="dayBanners" class="banners"></div>
-        <div id="daySubTabs" class="segBar subtabs"><button data-st="times">⏱ זמנים</button><button data-st="info">📖 הלכות ועוד</button></div>
         <div class="stp" data-p="times">
         <div id="timesGrid"></div>
         <button id="tShowAll" class="btn" hidden></button>
@@ -100,6 +99,11 @@
   <section id="vSearch" class="view" hidden>
     <div id="results"></div>
   </section>
+  <!-- סרגל תחתון בדף היום: זמנים / הלכות ועוד -->
+  <nav id="daySubTabs" class="bottomBar" hidden>
+    <button data-st="times"><i>⏱</i><span>זמנים</span></button>
+    <button data-st="info"><i>📖</i><span>הלכות ועוד</span></button>
+  </nav>
 </main>
 
 <input id="file" type="file" accept=".luachpack,.zip,application/zip,application/octet-stream" hidden>
