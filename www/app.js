@@ -1060,11 +1060,14 @@ function settingsSections() {
   const tls = tileLabels();
   secs.push({ id: 'tile', icon: '🔲', title: 'האריח בהגדרות המהירות', sub: S.tileItems.length ? S.tileItems.length + ' זמנים נבחרו' : 'לא נבחרו זמנים',
     html: () => `<p class="hint">לחיצה על האריח פותחת חלונית עם הזמן הקרוב מבין הזמנים שתסמן כאן, ושעון ספירה לאחור. למשל: אם סימנת רק הנץ ושקיעה — בשמונה בבוקר תוצג השקיעה.</p>
+      ${window.Android && typeof window.Android.openAppSettings === 'function' ? `<button class="mitem" id="tiPerm">🔓 הרשאות האפליקציה (שיאומי)…</button>
+      <p class="hint" style="margin:0">אם האריח לא נפתח אחרי שלא פתחת את האפליקציה זמן רב: אפשר שם "הצגת חלונות קופצים בזמן ריצה ברקע" ו"הפעלה אוטומטית", ובחיסכון בסוללה — "ללא הגבלות".</p>` : ''}
       <div class="gact"><button class="btn" id="tiAll">סמן הכל</button><button class="btn" id="tiNone">נקה הכל</button><button class="btn" id="tiDef">ברירת מחדל</button></div>
       ${tls.map((l, i) => `<div class="optrow"><div>${esc(l)}</div><label class="sw"><input type="checkbox" data-ti="${i}" ${S.tileItems.includes(l) ? 'checked' : ''}><span></span></label></div>`).join('')}`,
     bind: () => {
       const saveTile = () => { DB.kvSet('tileitems', S.tileItems); syncTile(); };
       $$('#setBody input[data-ti]').forEach(cb => cb.onchange = () => { const l = tls[+cb.dataset.ti]; S.tileItems = SEQ.filter(x => x === l ? cb.checked : S.tileItems.includes(x)); saveTile(); });
+      if ($('#tiPerm')) $('#tiPerm').onclick = () => window.Android.openAppSettings();
       $('#tiAll').onclick = () => { S.tileItems = tls.slice(); saveTile(); keep(); };
       $('#tiNone').onclick = () => { S.tileItems = []; saveTile(); keep(); };
       $('#tiDef').onclick = () => { S.tileItems = DEFAULT_ITEMS.slice(); saveTile(); keep(); };

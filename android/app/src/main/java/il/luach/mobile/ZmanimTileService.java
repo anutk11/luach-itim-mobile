@@ -43,8 +43,35 @@ public class ZmanimTileService extends TileService {
 
     @Override
     public void onClick() {
-        // החלונית נפתחת גם כשהמסך נעול (היא מוצגת על מסך הנעילה); רק המעבר לאפליקציה מבקש לפתוח את הנעילה
-        launch(new Intent(this, PopupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        update();
+        if (isLocked()) {
+            // מסך נעול: פעילות שמוצגת על מסך הנעילה; רק המעבר לאפליקציה מבקש לפתוח את הנעילה
+            launch(new Intent(this, PopupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return;
+        }
+        // מסך פתוח: חלון ישיר מהאריח (Dialog) — לא "פתיחת חלון מהרקע", ולכן עובד גם כשהאפליקציה
+        // לא נפתחה הרבה זמן (שיאומי חוסמת פתיחת פעילויות מאפליקציה שלא בשימוש)
+        try {
+            final android.app.Dialog d = new android.app.Dialog(this);
+            d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+            final PopupCard card = new PopupCard(this, () -> {
+                d.dismiss();
+                launch(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_OPEN, "day")
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            });
+            d.setContentView(card.build());
+            android.view.Window w = d.getWindow();
+            if (w != null) {
+                w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT));
+                w.setLayout(card.width(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            d.setCanceledOnTouchOutside(true);
+            d.setOnShowListener(x -> card.start());
+            d.setOnDismissListener(x -> card.stop());
+            showDialog(d);
+        } catch (Throwable t) {
+            launch(new Intent(this, PopupActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        }
     }
 
     private void launch(Intent in) {

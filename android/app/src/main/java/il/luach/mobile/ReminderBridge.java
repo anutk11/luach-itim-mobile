@@ -65,6 +65,24 @@ public class ReminderBridge {
         act.runOnUiThread(() -> act.setBars(hex, darkIcons));
     }
 
+    /** פותח את הרשאות האפליקציה (בשיאומי — מסך ההרשאות של MIUI: חלונות קופצים ברקע, הפעלה אוטומטית) */
+    @JavascriptInterface
+    public void openAppSettings() {
+        act.runOnUiThread(() -> {
+            String pkg = act.getPackageName();
+            try {
+                android.content.Intent m = new android.content.Intent("miui.intent.action.APP_PERM_EDITOR")
+                        .putExtra("extra_pkgname", pkg).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                act.startActivity(m);
+                return;
+            } catch (Exception ignored) {}
+            try {
+                act.startActivity(new android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:" + pkg)).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception ignored) {}
+        });
+    }
+
     /** אם האפליקציה נפתחה מהחלונית של האריח — איזה דף לפתוח ("day"), אחרת ריק */
     @JavascriptInterface
     public String takeLaunch() {
