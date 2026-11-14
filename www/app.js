@@ -334,8 +334,32 @@ function buildCorpus() {
     const p = posOfDate(dk); if (!p) continue;
     out.push({ w: p[0], d: p[1], text: 'הערה: ' + t, n: normW(t) });
   }
-  for (const e of Ev.corpus()) { const p = posOfDate(e.dk); if (p) out.push({ w: p[0], d: p[1], text: e.text, n: normW(e.text) }); }
-  c._corpus = out; return out;
+  c._corpus = out; return out;                                  // אירועים וחגים — בחיפוש נפרד (searchEventsHolidays), ראשונים
+}
+// חיפוש באירועים (כל הקטגוריות) ובחגים — גם מחוץ לטווח של הלוח. הקרובים קודם, אחר כך מה שעבר.
+function searchEventsHolidays(terms) {
+  const today = iso(new Date()), evs = [], hols = [];
+  const match = t => { const n = normW(t); return terms.every(x => n.includes(x)); };
+  for (const ev of S.events) {
+    const c = Ev.CATS[ev.cat]; if (!c) continue;
+    let occ = []; try { occ = c.occ(ev) || []; } catch (e) {}
+    const o = occ.find(x => x.d >= today) || occ[occ.length - 1] || (ev.date ? { d: ev.date, t: c.title(ev), x: '' } : null);
+    if (!o) continue;
+    const text = [o.t || c.title(ev), c.desc ? c.desc(ev) : '', o.x, ev.note, ev.name, ev.title].filter(Boolean).join(' · ');
+    if (!match(c.label + ' ' + c.plural + ' ' + text)) continue;
+    evs.push({ kind: 'ev', ev, dk: o.d, past: o.d < today, cat: (c.icon || '') + ' ' + c.label, color: c.color || '#546E7A', text: String(o.t || c.title(ev)).replace(/^🎂 /, '') + (c.sub && c.sub(ev) ? ' · ' + c.sub(ev) : '') });
+  }
+  const il = !S.cal || S.cal.in_israel !== 0, start = addDays(new Date(), -30), seen = new Set();
+  for (let i = 0; i < 400; i++) {
+    const d = addDays(start, i), dk = iso(d);
+    for (const h of Hol.of(d, il)) {
+      if (!match(h.t + ' ' + Hol.KINDS[h.k].label)) continue;
+      const key = h.t + dk; if (seen.has(key)) continue; seen.add(key);
+      hols.push({ kind: 'hol', dk, past: dk < today, color: Hol.KINDS[h.k].color, text: h.t });
+    }
+  }
+  const ord = (a, b) => (a.past - b.past) || (a.past ? b.dk.localeCompare(a.dk) : a.dk.localeCompare(b.dk));
+  return evs.sort(ord).concat(hols.sort(ord).slice(0, 40));
 }
 function doSearch(q) {
   const box = $('#results'); const c = S.cal;
@@ -357,10 +381,15 @@ function doSearch(q) {
     hits.push({ w: e.w, kind: e.d == null ? 'notes' : 'day', d: e.d, text: e.text.slice(Math.max(0, i - 25), i + 80), order: e.w * 10 + 1 });
   }
   hits.sort((a, b) => a.order - b.order);
+  hits.unshift(...searchEventsHolidays(terms));                  // אירועים וחגים — ראשונים
   const hlTerms = (s) => esc(s).replace(new RegExp('(' + terms.map(t => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') + ')', 'g'), '<mark>$1</mark>');
   if (!hits.length) { box.innerHTML = '<div class="muted">לא נמצאו תוצאות</div>'; return; }
   box.innerHTML = hits.slice(0, 120).map((h, i) => {
     const w = c.weeks[h.w];
+    if (h.kind === 'ev' || h.kind === 'hol') {
+      const d = parseIso(h.dk), hf = Heb.fmt(d.getFullYear(), d.getMonth() + 1, d.getDate()).text;
+      return `<button class="res ${h.kind}" data-i="${i}" style="border-inline-start:4px solid ${h.color}"><small>${h.kind === 'ev' ? esc(h.cat) : 'חג ומועד'} · יום ${DAY_NAMES[d.getDay()]} ${esc(hf)} · ${d.getDate()}/${d.getMonth() + 1}/${d.getFullYear()}${h.past ? ' · עבר' : ''}</small>${hlTerms(h.text)}</button>`;
+    }
     const where = h.kind === 'page' ? `עמוד ${h.p}` : h.kind === 'day' ? `יום ${DAY_NAMES[h.d]}` : 'הלכות השבוע';
     return `<button class="res" data-i="${i}"><small>${esc(weekLabel(w))} · ${where}</small>${hlTerms(h.text)}</button>`;
   }).join('') + (hits.length > 120 ? `<div class="muted">מוצגות 120 מתוך ${hits.length}</div>` : '');
@@ -369,6 +398,13 @@ function doSearch(q) {
 $('#results').addEventListener('click', e => {
   const b = e.target.closest('.res'); if (!b) return;
   const box = $('#results'), h = box._hits[+b.dataset.i];
+  if (h.kind === 'ev' || h.kind === 'hol') {                     // אירוע / חג: היום שלו (או החודש, אם מחוץ ללוח)
+    closeSearch(true); S.hl = null;
+    const p = posOfDate(h.dk);
+    if (h.kind === 'ev' && h.ev) { if (p) { S.dayTab = 'info'; goto(p[0], p[1], 'vDay'); } else { setMonthTo(parseIso(h.dk)); setTab('vMonth'); } Ev.openEdit(h.ev); return; }
+    if (p) { goto(p[0], p[1], 'vDay'); } else { setMonthTo(parseIso(h.dk)); setTab('vMonth'); }
+    return;
+  }
   S.hl = { terms: box._terms, scroll: true };
   closeSearch(true);
   if (h.kind === 'day') goto(h.w, h.d, 'vDay');

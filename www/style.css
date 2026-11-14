@@ -332,3 +332,6 @@ select{height:30px}
 .hwPrev:empty{display:none}
 .bdList .age{color:#8E24AA}
 .bdList .nx{display:block;color:var(--muted);font-size:11px}
+
+/* חיפוש: אירועים וחגים ראשונים */
+.res.ev,.res.hol{background:var(--accent-soft)}
