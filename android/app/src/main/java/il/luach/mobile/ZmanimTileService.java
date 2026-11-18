@@ -17,10 +17,17 @@ public class ZmanimTileService extends TileService {
     @Override
     public void onStartListening() {
         update();
-        TileTick.schedule(this);
+        try { TileTick.schedule(this); } catch (Throwable ignored) {}
     }
 
+    /** שגיאה כאן הייתה משאירה את האריח אפור ולא לחיץ — לכן הכל בתוך try */
     private void update() {
+        try { doUpdate(); } catch (Throwable e) {
+            try { Tile t = getQsTile(); if (t != null) { t.setLabel("זמני היום"); t.setState(Tile.STATE_INACTIVE); t.updateTile(); } } catch (Throwable ignored) {}
+        }
+    }
+
+    private void doUpdate() {
         Tile t = getQsTile();
         if (t == null) return;
         TileData.Next n = TileData.next(this, System.currentTimeMillis());

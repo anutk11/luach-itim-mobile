@@ -214,6 +214,11 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         Reminders.stopSound();                                 // נכנסו לאפליקציה (למשל מלחיצה על ההתראה) — מפסיקים לצלצל
+        // האריח: אם המערכת (שיאומי) עצרה את האפליקציה אחרי זמן בלי שימוש, האריח נשאר אפור ולא לחיץ
+        // עד שמבקשים ממנה לחבר אותו מחדש — עושים את זה בכל כניסה, ומחדשים את התזמונים שבוטלו
+        TileTick.refreshTile(this);
+        TileTick.schedule(this);
+        Reminders.schedule(this);
     }
 
     void pickContact() {
