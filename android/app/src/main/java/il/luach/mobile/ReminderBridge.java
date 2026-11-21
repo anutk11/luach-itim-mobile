@@ -102,5 +102,7 @@ public class ReminderBridge {
         TileData.saveCfg(act, json);
         TileTick.schedule(act);
         TileTick.refreshTile(act);
+        KeepService.sync(act);
+        KeepService.refresh(act);
     }
 }

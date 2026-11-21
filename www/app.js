@@ -652,7 +652,7 @@ function syncTile() {
       });
       const dark = themeName() === 'dark', p = dark ? DARK : LIGHT, ac = ACCENTS[accentName()][dark ? 1 : 0];
       window.Android.setTileData(JSON.stringify(days));
-      window.Android.setTileConfig(JSON.stringify({ name: c.name, items: S.tileItems, dark, text: p.text, soft: p.soft, muted: p.muted, border: p.border, bs: p.bs,
+      window.Android.setTileConfig(JSON.stringify({ name: c.name, items: S.tileItems, keep: !!S.opts.tileKeep, dark, text: p.text, soft: p.soft, muted: p.muted, border: p.border, bs: p.bs,
         bg: p.bar, surface: p.surface, glassS: p.glassS, accent: ac[0], accentH: ac[1], accentSoft: ac[2] }));
     } catch (e) { console.error(e); }
   }, 300);
@@ -1098,12 +1098,19 @@ function settingsSections() {
     html: () => `<p class="hint">לחיצה על האריח פותחת חלונית עם הזמן הקרוב מבין הזמנים שתסמן כאן, ושעון ספירה לאחור. למשל: אם סימנת רק הנץ ושקיעה — בשמונה בבוקר תוצג השקיעה.</p>
       ${window.Android && typeof window.Android.openAppSettings === 'function' ? `<button class="mitem" id="tiPerm">🔓 הרשאות האפליקציה (שיאומי)…</button>
       <p class="hint" style="margin:0">אם האריח לא נפתח אחרי שלא פתחת את האפליקציה זמן רב: אפשר שם "הצגת חלונות קופצים בזמן ריצה ברקע" ו"הפעלה אוטומטית", ובחיסכון בסוללה — "ללא הגבלות".</p>` : ''}
+      <div class="optrow"><div>📌 שמור את האריח פעיל תמיד</div><label class="sw"><input type="checkbox" id="tiKeep" ${S.opts.tileKeep ? 'checked' : ''}><span></span></label></div>
+      <p class="hint" style="margin:0">אם בבוקר האריח אפור ולא לחיץ עד שפותחים את האפליקציה — הפעל את זה. תופיע התראה שקטה קבועה עם הזמן הבא, והטלפון לא יסגור את האפליקציה ברקע.</p>
       <div class="gact"><button class="btn" id="tiAll">סמן הכל</button><button class="btn" id="tiNone">נקה הכל</button><button class="btn" id="tiDef">ברירת מחדל</button></div>
       ${tls.map((l, i) => `<div class="optrow"><div>${esc(l)}</div><label class="sw"><input type="checkbox" data-ti="${i}" ${S.tileItems.includes(l) ? 'checked' : ''}><span></span></label></div>`).join('')}`,
     bind: () => {
       const saveTile = () => { DB.kvSet('tileitems', S.tileItems); syncTile(); };
       $$('#setBody input[data-ti]').forEach(cb => cb.onchange = () => { const l = tls[+cb.dataset.ti]; S.tileItems = SEQ.filter(x => x === l ? cb.checked : S.tileItems.includes(x)); saveTile(); });
       if ($('#tiPerm')) $('#tiPerm').onclick = () => window.Android.openAppSettings();
+      $('#tiKeep').onchange = e => {
+        S.opts.tileKeep = e.target.checked; saveOpts(); syncTile();
+        if (S.opts.tileKeep && window.Android && window.Android.requestPermission) window.Android.requestPermission();
+        toast(S.opts.tileKeep ? 'האריח יישאר פעיל — תופיע התראה שקטה עם הזמן הבא' : 'בוטל');
+      };
       $('#tiAll').onclick = () => { S.tileItems = tls.slice(); saveTile(); keep(); };
       $('#tiNone').onclick = () => { S.tileItems = []; saveTile(); keep(); };
       $('#tiDef').onclick = () => { S.tileItems = DEFAULT_ITEMS.slice(); saveTile(); keep(); };

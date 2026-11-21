@@ -16,6 +16,7 @@ public class ZmanimTileService extends TileService {
 
     @Override
     public void onStartListening() {
+        retries = 0;
         update();
         try { TileTick.schedule(this); } catch (Throwable ignored) {}
     }
@@ -27,9 +28,17 @@ public class ZmanimTileService extends TileService {
         }
     }
 
+    private int retries = 0;
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+
     private void doUpdate() {
         Tile t = getQsTile();
-        if (t == null) return;
+        if (t == null) {
+            // האריח עוד לא מוכן — בלי updateTile המערכת משאירה אותו אפור ולא לחיץ, אז מנסים שוב
+            if (retries++ < 5) handler.postDelayed(this::update, 300);
+            return;
+        }
+        retries = 0;
         TileData.Next n = TileData.next(this, System.currentTimeMillis());
         if (n == null) {
             t.setLabel("זמני היום");

@@ -10,5 +10,7 @@ public class BootReceiver extends BroadcastReceiver {
     public void onReceive(Context context, Intent intent) {
         Reminders.schedule(context);
         TileTick.schedule(context);
+        TileTick.refreshTile(context);
+        KeepService.sync(context);
     }
 }

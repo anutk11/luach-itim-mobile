@@ -219,6 +219,7 @@ public class MainActivity extends Activity {
         TileTick.refreshTile(this);
         TileTick.schedule(this);
         Reminders.schedule(this);
+        KeepService.sync(this);
     }
 
     void pickContact() {

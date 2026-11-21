@@ -45,6 +45,9 @@ final class TileData {
     static void saveDays(Context c, String json) { prefs(c).edit().putString("days", json).apply(); }
     static void saveCfg(Context c, String json) { prefs(c).edit().putString("cfg", json).apply(); }
 
+    /** האם להשאיר את האפליקציה פעילה עם התראה קבועה (כדי שהאריח לא יהיה אפור אחרי לילה) */
+    static boolean keep(Context c) { return cfg(c).optBoolean("keep", false); }
+
     static synchronized JSONObject days(Context c) {
         String s = prefs(c).getString("days", null);
         if (s == null) return null;

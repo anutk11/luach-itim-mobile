@@ -10,5 +10,7 @@ public class TileTickReceiver extends BroadcastReceiver {
         TileTick.refreshTile(context);   // onStartListening של האריח מעדכן אותו
         TileTick.schedule(context);      // והתזמון הבא
         Reminders.schedule(context);     // וגם משלים את ההתראות הקרובות (כך הן ממשיכות שנה שלמה)
+        KeepService.sync(context);       // אם נבחר "שמור את האריח פעיל" — מוודא שהשירות רץ
+        KeepService.refresh(context);    // ומעדכן בהתראה את הזמן הבא
     }
 }

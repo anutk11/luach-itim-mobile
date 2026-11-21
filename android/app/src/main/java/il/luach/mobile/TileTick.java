@@ -25,8 +25,9 @@ final class TileTick {
         long now = System.currentTimeMillis();
         TileData.Next n = TileData.next(ctx, now);
         long at = (n != null) ? n.atMillis + 1000 : now + 6 * 3600 * 1000L;
-        // לפחות פעם ביום, כדי להמשיך לעדכן גם אחרי חצות
-        long cap = now + 12 * 3600 * 1000L;
+        // לפחות כל שעתיים (גם בלילה): כל השכמה מבקשת מהמערכת לחבר מחדש את האריח,
+        // כדי שבבוקר הוא לא יהיה אפור אחרי שהאפליקציה נסגרה ברקע
+        long cap = now + 2 * 3600 * 1000L;
         if (at > cap) at = cap;
         PendingIntent pi = pending(ctx);
         boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
