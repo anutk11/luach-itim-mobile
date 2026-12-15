@@ -64,6 +64,12 @@
                 android:value="Keeps the quick-settings zmanim tile responsive and shows the next prayer time" />
         </service>
 
+        <!-- הזמן הבא לאפליקציות אחרות במכשיר (למשל שעון מעורר שמקריא אותו). קריאה בלבד. -->
+        <provider
+            android:name=".ZmanimProvider"
+            android:authorities="il.luach.mobile.zmanim"
+            android:exported="true" />
+
         <receiver android:name=".TileTickReceiver" android:exported="false" />
         <receiver android:name=".ReminderReceiver" android:exported="false" />
         <receiver android:name=".BootReceiver" android:exported="true">
